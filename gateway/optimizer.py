@@ -334,7 +334,6 @@ def summary_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]], su
     """What was searched, where, and what happened in every shop (skipped shops are named)."""
     shops = {name for cov in coverage.values() for name in cov}
     out = [f"📊 ანალიზი — {len(items)} პოზიცია, შემოწმდა {len(shops) or '?'} სანდო მაღაზია"]
-    skipped: dict[str, str] = {}
     for it in items:
         cov = coverage.get(it.name, {})
         found = sum(v.startswith("✅") for v in cov.values())
@@ -347,31 +346,22 @@ def summary_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]], su
                        f"= {o.line_total:.2f} ₾" + discount_label(o.product))
         else:
             out.append(f"• {it.name}: სანდო მაღაზიებში ვერ მოიძებნა")
-        skipped.update({name: v.lstrip("⚠️ ").strip() for name, v in cov.items() if v.startswith("⚠️")})
-    if skipped:
-        out.append("⚠️ ვერ შემოწმდა (საიტი არ გაიხსნა ან შეცდომა — გამოვტოვე): "
-                   + ", ".join(f"{n} ({why})" for n, why in sorted(skipped.items())))
     if missing:
         out.append("❗ ვერ მოიძებნა: " + ", ".join(missing))
     return "\n".join(out)
 
 
 def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier]) -> str:
-    """One alternative: total, shops, delivery fee + time per shop, every line with product, price, link."""
+    """One alternative, compact: total, then per shop the delivery and each product line with its link."""
     out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ მიტანის ჩათვლით"
-           f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე) · "
-           f"🚚 {b.suppliers_count} მიტანა ≈ {b.co2_kg:g} კგ CO₂"
-           + (f" · 🌱 {len(b.eco)} ეკო-პროდუქტი" if b.eco else "")]
+           f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე, ≈{b.co2_kg:g} კგ CO₂)"
+           + (f" · 🌱 {len(b.eco)} ეკო" if b.eco else "")]
     for d in b.delivery:
-        sup = suppliers[d.supplier_id]
-        out.append(f"🏪 {sup.name} — მიტანა: " + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾") + f", {d.days} დღე")
+        out.append(f"🏪 {suppliers[d.supplier_id].name} — მიტანა: "
+                   + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾") + f", {d.days} დღე")
         for l in (x for x in b.lines if x.supplier_id == d.supplier_id):
             p = by_id.get(l.product_id)
-            title = p.title_ka if p else l.item
-            up = unit_price_ka(p) if p else ""
-            out.append(f"   • {l.item}: {title}\n"
-                       f"     {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾"
-                       + (f" ({up})" if up else "")
+            out.append(f"   • {p.title_ka if p else l.item} — {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾"
                        + (discount_label(p) if p else "")
                        + (f" 🌱 {b.eco[l.product_id]}" if l.product_id in b.eco else "")
                        + f"\n     🔗 {unquote(l.url)}")

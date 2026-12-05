@@ -47,12 +47,12 @@ def test_results_are_separate_messages_with_full_details():
               buttons=[[Button(f"✅ ვარიანტი #{b.rank}", f"choose:{b.id}")] for b in baskets])
     msgs = messages_for(r)
     assert len(baskets) == 3 and len(msgs) == 5                   # summary + 3 options + decision
-    assert "შემოწმდა 4 სანდო მაღაზია" in msgs[0] and "ShopD (საიტი არ გაიხსნა)" in msgs[0]
+    assert "შემოწმდა 4 სანდო მაღაზია" in msgs[0] and "ShopD" not in msgs[0]      # no skipped-shop noise
     one = msgs[1]
     assert one.startswith("🛒 ვარიანტი #1") and "მიტანის ჩათვლით" in one
     assert "🏪 ShopA — მიტანა: 5.00 ₾, 1 დღე" in one
-    assert "Navigator 80გ 500 ფურცელი" in one and "10 × 8.60 = 86.00 ₾" in one     # product + qty + price
-    assert "₾/ფურცელი, შეკვრაში 500" in one and "₾/კგ" not in one and "🔥 ფასდაკლება -20%" in one and "🔗 https://a.ge/a" in one
+    assert "• ქაღალდი A4 Navigator 80გ 500 ფურცელი — 10 × 8.60 = 86.00 ₾ 🔥 ფასდაკლება -20%" in one
+    assert "🔗 https://a.ge/a" in one
     assert all(m.startswith("🛒 ვარიანტი #") for m in msgs[1:4])
 
 
