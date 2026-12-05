@@ -3,6 +3,8 @@ name = "tamara"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "google-genai>=3.7.0",
+    "httpx>=0.29.0",
     "pydantic>=2.14.4",
     "pyyaml>=6.0.4",
     "solders>=0.29.0",
