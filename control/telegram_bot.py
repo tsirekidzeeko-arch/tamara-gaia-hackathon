@@ -81,6 +81,10 @@ class Bot:
     # ------------------------------------------------------------ sending
     async def send(self, ctx: ContextTypes.DEFAULT_TYPE, chat: str, reply: Reply) -> None:
         chat = reply.to or chat
+        if chat == "dashboard":                         # a purchase started on the platform -> company chat
+            chat = config.get("TELEGRAM_CHAT_ID") or ""
+            if not chat:
+                return
         if reply.photos:
             media = [InputMediaPhoto(url, caption=cap[:1000]) for url, cap in reply.photos[:10]]
             try:
