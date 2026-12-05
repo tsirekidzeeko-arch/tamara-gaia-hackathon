@@ -103,7 +103,7 @@ flowchart LR
 1. **Understand.** Gemini parses the nomenclature into items (`set_items`). It maps colloquial names to correct terms and asks to confirm ("აქანდაზს გულისხმობთ?"). It also maps vague sizes ("საშუალო ყავა" ≈ 250 გ).
 2. **Clarify (enforced in code).** Search is blocked until every item has a quantity, a variant and a brand preference (brand only where it matters). All questions arrive in one message as separate cards. Each card offers suggested buttons, "🤷 არ აქვს მნიშვნელობა", "✨ სტანდარტით" (company defaults, then the last choice), and "✍️ ჩავწერ ხელით". Every assumption is stated in the answer.
 3. **Search.** In parallel per item, through MCP `search_offers`, on trusted shops only, sales first. Page-proven prices pass through the firewall. In parallel, `search_candidates` looks at the open web. A cheaper non-trusted shop is shown as a candidate with a "➕ add to trusted" button. It can never be bought from until a human adds it.
-4. **Decide.** `build_alternatives` calls the deterministic optimizer; the LLM never computes totals. Tamara presents the 3 cheapest baskets with coverage per shop, photos, links, delivery, discounts (🔥 −X%), near-variant warnings (⚠️ e.g. "it's a set") and firewall blocks (🛡️). She adds a justification in Georgian.
+4. **Decide.** `build_alternatives` calls the deterministic optimizer; the LLM never computes totals. Before presenting, Tamara **opens every recommended product's own page** and confirms that its price and name are really there (and takes the photo from that page). A product that fails is dropped and the baskets are rebuilt, so every link leads to the exact product with the shown price. Tamara presents the 3 cheapest baskets with coverage per shop, photos, links, delivery, discounts (🔥 −X%), near-variant warnings (⚠️ e.g. "it's a set") and firewall blocks (🛡️). She adds a justification in Georgian.
 5. **Act.** On a choice, the control service decides:
    - **Inside the mandate** (0 approval steps and within the auto-buy limit): Tamara revalidates prices, receives a signed Cart Mandate and **pays by herself**, with no human click.
    - **Otherwise:** she stops and the approval chain runs (e.g. electronics: manager ✅ → finance ✅). After approval, she completes payment herself.
@@ -123,7 +123,7 @@ flowchart LR
 **Every company writes its own rules** (Platform → ⚙️ პარამეტრები → 🧭 დასტურის წესები):
 - **Approvers:** any number of people or roles (for example procurement, accountant, finance director, director), each with their own Telegram chat. A person gets their chat id from the bot with `/myid`.
 - **Chain per category:** any number of steps, in the order the company chooses. Some companies need only the accountant; others need procurement → accountant → director. The order is enforced, and only the assigned person can press their Telegram button.
-- **Amount rule:** "never buy above X ₾ without approval". Above X, the configured over-limit approvers are added in their order.
+- **Amount rule:** "never buy above X ₾ without approval" (demo: 500 ₾). Above X, the configured over-limit approvers are added in their order. It has an **on/off switch**: a company that wants no amount cap turns it off, and then only the category chains and auto-buy limits apply.
 - **Auto-buy limit per category, and hard limits** (per purchase, per day, purchases per day).
 - **Telegram:** `/rules` shows the current rules. Approval requests go to each approver's own chat.
 
