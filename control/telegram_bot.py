@@ -27,8 +27,8 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(m
 log = logging.getLogger("tamara.telegram")
 
 MAX_TEXT = 3900
-LOGO = config.ROOT / "dashboard" / "assets" / "logo.jpg"
-SLOGAN = "👑 Tamara — Your AI Shopping Queen\nFind. Compare. Buy Smarter."
+LOGO = config.ROOT / "dashboard" / "assets" / "logo.png"
+SLOGAN = "👑 Tamara — Buys smart. Pays safe."
 WELCOME = ("გამარჯობა! მე ვარ თამარა 🙋‍♀️ — თქვენი კომპანიის შესყიდვების ასისტენტი.\n"
            "მომწერეთ, რა გჭირდებათ, მაგალითად: „ქაღალდი, ყავა და ტუალეტის ქაღალდი“.\n"
            "მოვძებნი ყველა სანდო მაღაზიაში, შევადარებ ფასებს მიტანის ჩათვლით და 3 ვარიანტს შემოგთავაზებთ.\n"
@@ -287,9 +287,9 @@ def main() -> None:
                 except Exception:
                     log.exception("overdue check failed")
         try:                                         # bot profile texts (the avatar is set in @BotFather)
-            await app_.bot.set_my_short_description("👑 Tamara — Your AI Shopping Queen. შესყიდვების AI აგენტი.")
+            await app_.bot.set_my_short_description("👑 Tamara — Buys smart. Pays safe. შესყიდვების AI აგენტი.")
             await app_.bot.set_my_description(
-                "👑 Tamara — Your AI Shopping Queen\nFind. Compare. Buy Smarter.\n\n"
+                "👑 Tamara — Buys smart. Pays safe.\n\n"
                 "მომწერეთ, რა სჭირდება ოფისს — მოვძებნი სანდო ქართულ მაღაზიებში, შევადარებ ფასებს მიტანის ჩათვლით "
                 "და კომპანიის წესების მიხედვით თვითონ ვიყიდი (sandbox).")
         except Exception:

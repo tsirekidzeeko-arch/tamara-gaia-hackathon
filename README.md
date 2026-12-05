@@ -1,3 +1,5 @@
+<p align="center"><img src="dashboard/assets/logo.png" alt="Tamara — Buys smart. Pays safe." width="560"></p>
+
 # Tamara (თამარა): an AI procurement agent that buys **and pays** by herself, inside a mandate
 
 > GAIA National AI Hackathon 2026. Directions covered: **01 Mandates & human control · 02 Agent firewall ·

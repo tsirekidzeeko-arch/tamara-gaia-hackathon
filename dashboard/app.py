@@ -37,8 +37,8 @@ from shared.config import DATA_DIR, DB_PATH  # noqa: E402
 from shared.schemas import CATEGORY_KA, Category  # noqa: E402
 
 ASSETS = Path(__file__).resolve().parent / "assets"
-SLOGAN = "Tamara — Your AI Shopping Queen 👑"
-st.set_page_config(page_title="Tamara — Your AI Shopping Queen", page_icon=str(ASSETS / "avatar.png"), layout="wide")
+SLOGAN = "Tamara — Buys smart. Pays safe."
+st.set_page_config(page_title="Tamara — Buys smart. Pays safe.", page_icon=str(ASSETS / "avatar.png"), layout="wide")
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;600;700&family=Noto+Serif+Georgian:wght@600;700&display=swap');
 :root{--plum:#3a1450;--plum2:#6b2a6e;--gold:#e8a820;--gold2:#f6c95b;--cream:#fffaf1;--ink:#2a1430;--line:#eee3d3}
@@ -57,7 +57,7 @@ h1,h2,h3{color:var(--plum);font-family:'Noto Serif Georgian',serif!important;let
 .hero .crown{color:var(--gold2)}
 /* sidebar */
 [data-testid="stSidebar"]{background:linear-gradient(180deg,#fff 0%,#fbf3e4 100%);border-right:1px solid var(--line)}
-[data-testid="stSidebar"] img{border-radius:16px;box-shadow:0 6px 18px rgba(58,20,80,.12)}
+[data-testid="stSidebar"] img{border-radius:14px;background:#fff;padding:6px 4px}
 .slogan{color:var(--plum);font-weight:700;font-size:1.02rem;margin:8px 0 2px}
 [data-testid="stSidebar"] [role="radiogroup"]{gap:4px;width:100%}
 [data-testid="stSidebar"] .stRadio,[data-testid="stSidebar"] .stRadio>div,[data-testid="stSidebar"] .stRadio [role="radiogroup"]>*{width:100%!important}
@@ -230,7 +230,7 @@ def gate() -> None:
         return
     c = st.columns([1, 2, 1])[1]
     with c:
-        st.image(str(ASSETS / "logo.jpg"), width="stretch")
+        st.image(str(ASSETS / "logo.png"), width="stretch")
         with st.form("login"):
             typed = st.text_input("🔒 პაროლი", type="password")
             if st.form_submit_button("შესვლა", type="primary", width="stretch"):
@@ -248,9 +248,8 @@ gate()
 PAGES = ["💬 ახალი მოთხოვნა", "✅ დასტურები", "📦 შეკვეთები", "📊 ისტორია / ანგარიში",
          "⚙️ პარამეტრები", "🛡️ უსაფრთხოება", "📜 ჟურნალი"]
 with st.sidebar:
-    st.image(str(ASSETS / "logo.jpg"), width="stretch")
-    st.markdown(f'<div class="slogan">{SLOGAN}</div>', unsafe_allow_html=True)
-    st.caption("Find. Compare. Buy Smarter.")
+    st.image(str(ASSETS / "logo.png"), width="stretch")
+    st.caption("AI შესყიდვების აგენტი ქართული კომპანიებისთვის")
     page = st.radio("გვერდი", PAGES, label_visibility="collapsed")
     st.text_input("თქვენი სახელი", key="user_name", placeholder="თანამშრომელი")
     company = catalog.load_company()
