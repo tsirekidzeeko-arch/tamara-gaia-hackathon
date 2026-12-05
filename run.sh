@@ -13,4 +13,9 @@ BOT=$!
 trap 'kill $BOT 2>/dev/null' EXIT
 echo "🤖 Telegram ბოტი ჩაირთო (ლოგი: logs/telegram.log)"
 echo "🖥  პლატფორმა: http://localhost:8501"
+if grep -q "^DASHBOARD_PASSWORD=." .env && command -v cloudflared >/dev/null; then   # public link only with a password
+  cloudflared tunnel --no-autoupdate --url http://localhost:8501 > logs/tunnel.log 2>&1 &
+  TUN=$!; trap 'kill $BOT $TUN 2>/dev/null' EXIT
+  sleep 8; echo "🌍 საჯარო ლინკი: $(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' logs/tunnel.log | head -1)"
+fi
 uv run streamlit run dashboard/app.py --server.port 8501

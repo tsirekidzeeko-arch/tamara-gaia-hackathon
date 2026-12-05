@@ -159,6 +159,27 @@ def who() -> str:
     return st.session_state.get("user_name") or "თანამშრომელი"
 
 
+# ------------------------------------------------------------------ access (public link -> password)
+def gate() -> None:
+    pw = config.get("DASHBOARD_PASSWORD")
+    if not pw or st.session_state.get("authed"):
+        return
+    c = st.columns([1, 2, 1])[1]
+    with c:
+        st.image(str(ASSETS / "logo.jpg"), width="stretch")
+        with st.form("login"):
+            typed = st.text_input("🔒 პაროლი", type="password")
+            if st.form_submit_button("შესვლა", type="primary", width="stretch"):
+                import hmac
+                if hmac.compare_digest(typed, pw):
+                    st.session_state["authed"] = True
+                    st.rerun()
+                st.error("პაროლი არასწორია")
+    st.stop()
+
+
+gate()
+
 # ------------------------------------------------------------------ sidebar
 PAGES = ["💬 ახალი მოთხოვნა", "✅ დასტურები", "📦 შეკვეთები", "📊 ისტორია / ანგარიში",
          "⚙️ პარამეტრები", "🛡️ უსაფრთხოება", "📜 ჟურნალი"]
