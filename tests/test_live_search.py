@@ -37,21 +37,36 @@ def test_domain_and_json_parsing():
 
 def test_only_trusted_domains_are_kept(db):
     res = search_trusted("A4 ქაღალდი", Category.office, 10, "შეკვრა",
-                         searcher=fake(ITEMS), fetch=lambda u: "<b>14.50 ₾</b>", db_path=db)
+                         searcher=fake(ITEMS), fetch=lambda u: "<b>14.50 ₾</b>",
+                         browser_check=lambda items: [False] * len(items), db_path=db)
     assert {p.url for p in res.products} == {"https://biblusi.ge/p/1", "https://www.goodwill.ge/p/2"}
     assert not res.stale
 
 
-def test_price_verification(db):
+def test_price_verification_html_then_browser(db):
+    seen = []
+
+    def browser(items):  # 12.90 page renders its price only via JS -> browser finds it
+        seen.extend(items)
+        return [True for _ in items]
+
     res = search_trusted("A4 ქაღალდი", Category.office, searcher=fake(ITEMS),
-                         fetch=lambda u: "price 14,50 GEL", db_path=db)
-    v = {p.price_gel: p.characteristics["price_verified"] for p in res.products}
-    assert v == {14.5: "yes", 12.9: "no"}
+                         fetch=lambda u: "price 14,50 GEL", browser_check=browser, db_path=db)
+    v = {p.price_gel: (p.characteristics["price_verified"], p.characteristics["verified_by"]) for p in res.products}
+    assert v == {14.5: ("yes", "html"), 12.9: ("yes", "browser")}
+    assert [pr for _, pr in seen] == [12.9]  # only the failed one went to the browser
+
+
+def test_price_not_found_anywhere_is_unverified(db):
+    res = search_trusted("A4 ქაღალდი", Category.office, searcher=fake(ITEMS),
+                         fetch=lambda u: "", browser_check=lambda items: [False] * len(items), db_path=db)
+    assert {p.characteristics["price_verified"] for p in res.products} == {"no"}
     assert price_on_page("<span>12.30</span>", 12.3) and not price_on_page("112.30", 12.3)
 
 
 def test_cache_then_fallback_when_search_breaks(db):
-    search_trusted("A4 ქაღალდი", Category.office, searcher=fake(ITEMS), fetch=lambda u: "", db_path=db)
+    search_trusted("A4 ქაღალდი", Category.office, searcher=fake(ITEMS), fetch=lambda u: "",
+                   browser_check=lambda items: [False] * len(items), db_path=db)
 
     def broken(prompt):
         raise RuntimeError("429 quota")
@@ -77,3 +92,11 @@ def test_candidates_only_if_notably_cheaper_and_not_trusted(db):
                               searcher=fake(cands), db_path=db)
     assert [c["domain"] for c in found] == ["newshop.ge"]
     assert list_candidates(db)[0]["saving_pct"] == pytest.approx(31.0, abs=0.1)
+
+
+def test_browser_price_patterns():
+    from gateway.browser_check import text_has_price
+    assert text_has_price("ფასი: 8.60 ₾", 8.6)
+    assert text_has_price("8,60", 8.6) and text_has_price("8.6 ₾", 8.6)
+    assert text_has_price("69\n95\n₾", 69.95)          # split spans
+    assert not text_has_price("18.60", 8.6) and not text_has_price("8.605", 8.6)

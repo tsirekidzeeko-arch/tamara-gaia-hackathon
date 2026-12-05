@@ -150,16 +150,31 @@ def price_on_page(html: str, price: float) -> bool:
     return any(re.search(r"(?<![\d.,])" + re.escape(v) + r"(?![\d])", html) for v in variants)
 
 
-def verify_prices(products: list[Product], fetch: Callable[[str], str] = _fetch) -> None:
-    def check(p: Product) -> None:
+def verify_prices(products: list[Product], fetch: Callable[[str], str] = _fetch,
+                  browser_check: Callable[[list[tuple[str, float]]], list[bool]] | None = None) -> None:
+    """Two-stage check: quick HTML fetch first; pages that fail it are opened in a real
+    (headless) browser that waits for the JS-rendered price. Sets characteristics
+    price_verified = yes/no and verified_by = html/browser."""
+    def quick(p: Product) -> bool:
         try:
-            ok = price_on_page(fetch(p.url), p.price_gel)
+            return price_on_page(fetch(p.url), p.price_gel)
         except Exception:
-            ok = False
-        p.characteristics["price_verified"] = "yes" if ok else "no"
+            return False
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(check, products))
+        quick_ok = list(pool.map(quick, products))
+    pending = [p for p, ok in zip(products, quick_ok) if not ok]
+    for p, ok in zip(products, quick_ok):
+        if ok:
+            p.characteristics.update(price_verified="yes", verified_by="html")
+    if not pending:
+        return
+    if browser_check is None:
+        from gateway.browser_check import check_prices_in_browser as browser_check
+    results = browser_check([(p.url, p.price_gel) for p in pending])
+    for p, ok in zip(pending, results):
+        p.characteristics.update(price_verified="yes" if ok else "no",
+                                 verified_by="browser" if ok else "none")
 
 
 # ------------------------------------------------------------------ main search
@@ -201,6 +216,7 @@ def _local_match(products: list[Product], query: str) -> list[Product]:
 
 def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
                    searcher: Searcher | None = None, fetch: Callable[[str], str] = _fetch,
+                   browser_check: Callable | None = None,
                    db_path: Path = DB_PATH, use_cache: bool = True) -> SearchResult:
     conn = _db(db_path)
     key = f"{category.value}|{query.strip().lower()}"
@@ -230,7 +246,7 @@ def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "
                 products.append(p)
         if not products:
             raise RuntimeError("სანდო მაღაზიებში შედეგი ვერ მოიძებნა")
-        verify_prices(products, fetch)
+        verify_prices(products, fetch, browser_check)
         _save_products(conn, products)
         with conn:
             conn.execute("INSERT OR REPLACE INTO search_cache VALUES (?,?,?)",
