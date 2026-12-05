@@ -26,6 +26,7 @@ limits:
 
 # If an option is at most this % more expensive than #1 but faster / single-shop, Tamara mentions it.
 small_difference_pct: 5
+prefer_sustainable: true
 # Seconds to wait for "მივიღე" (delivery confirmation) before asking "wait or refund?" (short for the demo).
 delivery_confirm_timeout: 120
 

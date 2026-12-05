@@ -397,7 +397,8 @@ class Tamara:
             return {"error": "no offers yet — call search_offers first"}
         company = load_company(s.company_id)
         sups = {sp.id: sp for sp in get_suppliers(self.db_path)}
-        s.baskets, s.missing_items = build_alternatives(self._item_requests(s), sups, company.small_difference_pct)
+        s.baskets, s.missing_items = build_alternatives(self._item_requests(s), sups, company.small_difference_pct,
+                                                        prefer_sustainable=company.prefer_sustainable)
         for _ in range(3 if self.page_verifier else 0):  # every recommended product: its own page must prove it
             products = {p.id: p for ps in s.offers.values() for p in ps}
             finalists = [products[l.product_id] for b in s.baskets for l in b.lines
@@ -420,10 +421,13 @@ class Tamara:
                 break
             for i in list(s.offers):
                 s.offers[i] = [p for p in s.offers[i] if p.id not in bad]
-            s.baskets, s.missing_items = build_alternatives(self._item_requests(s), sups, company.small_difference_pct)
+            s.baskets, s.missing_items = build_alternatives(self._item_requests(s), sups, company.small_difference_pct,
+                                                        prefer_sustainable=company.prefer_sustainable)
         s.log(f"🧮 ოპტიმიზაცია: {len(s.baskets)} ვარიანტი")
         return {"alternatives": [{"rank": b.rank, "total_gel": b.total_gel, "shops": b.suppliers_count,
-                                  "delivery_days": b.delivery_days, "note": b.note_ka} for b in s.baskets],
+                                  "delivery_days": b.delivery_days, "note": b.note_ka,
+                                  "eco_products": len(b.eco), "delivery_co2_kg_estimate": b.co2_kg}
+                                 for b in s.baskets],
                 "missing_items": s.missing_items}
 
     def _present(self, s: Session, justification: str) -> tuple[dict, Reply | None]:

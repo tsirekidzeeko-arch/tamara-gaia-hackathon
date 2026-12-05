@@ -95,6 +95,8 @@ class Company(BaseModel):
     over_limit_chain: list[str] = Field(default_factory=lambda: ["manager"])
     limits: Limits = Field(default_factory=Limits)
     small_difference_pct: float = 5.0
+    # sustainability: on EQUAL price prefer eco-labelled products / fewer deliveries (price stays decisive)
+    prefer_sustainable: bool = False
     delivery_confirm_timeout: int = 120  # seconds in demo; would be hours in production
 
     def approver(self, role: str) -> Approver | None:
@@ -193,6 +195,8 @@ class Basket(BaseModel):
     total_gel: float
     note_ka: str = ""
     price_snapshot_hash: str
+    eco: dict[str, str] = Field(default_factory=dict)  # product_id -> eco labels found on the product
+    co2_kg: float = 0.0                                 # ESTIMATED delivery CO2 (per shop delivery)
 
 
 # ---------------------------------------------------------------- mandates & approvals

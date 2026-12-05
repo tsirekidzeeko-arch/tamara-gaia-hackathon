@@ -27,6 +27,7 @@ from control.mandates import issue_cart_mandate, mandate_hash
 from gateway.catalog import get_suppliers, load_company
 from payments import invoice as invoices
 from payments import client as payments
+from shared.sustainability import eco_labels
 from shared import audit, config
 from shared.config import DATA_DIR, DB_PATH
 from shared.schemas import BLOCKED_KEYWORDS, CATEGORY_KA, Basket, CartMandate, Category, Product
@@ -56,6 +57,7 @@ class Line(BaseModel):
     line_total: float
     url: str
     image_url: str = ""
+    eco: str = ""          # eco labels found on the product (sustainability report)
 
 
 class ShopOrder(BaseModel):
@@ -183,7 +185,7 @@ def build_purchase(session_id: str, chat: str, company_id: str, requester: str, 
         lines_by_shop.setdefault(l.supplier_id, []).append(Line(
             item=l.item, title=p.title_ka, product_id=p.id, category=p.category, qty=l.qty,
             unit_price=l.unit_price, line_total=l.line_total, url=l.url,
-            image_url=p.characteristics.get("image_url") or ""))
+            image_url=p.characteristics.get("image_url") or "", eco=", ".join(eco_labels(p))))
     lim = company.limits
     if lim.max_per_purchase_gel and basket.total_gel > lim.max_per_purchase_gel:
         problems.append(f"თანხა {basket.total_gel:.2f} ₾ აღემატება ერთი შესყიდვის ლიმიტს ({lim.max_per_purchase_gel:.0f} ₾)")

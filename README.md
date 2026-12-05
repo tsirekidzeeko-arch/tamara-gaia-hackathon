@@ -127,6 +127,14 @@ flowchart LR
 - **Auto-buy limit per category, and hard limits** (per purchase, per day, purchases per day).
 - **Telegram:** `/rules` shows the current rules. Approval requests go to each approver's own chat.
 
+## 5b. Sustainability (UN Global Compact)
+Tamara supports the environmental principles of the UN Global Compact (principles 7–9) without ever trading price for slogans:
+- **Eco labels, from the product itself.** Tamara marks a product 🌱 only when its own name or characteristics show a recognised label: recycled, FSC / PEFC, EU Ecolabel, Blue Angel, Nordic Swan, organic / bio, biodegradable, refill. "ეკონომ" (economy) is not treated as an eco label. Detection is deterministic code (`shared/sustainability.py`), not the LLM.
+- **Fewer deliveries, less CO₂.** Each alternative shows its number of deliveries and an **estimated** delivery CO₂ (~2.5 kg per shop delivery, about 10 km of urban van driving at 0.25 kg/km). The estimate is labelled "≈" everywhere.
+- **Price stays decisive.** With "prefer sustainable" on (Settings → 🏢 კომპანია), an eco-labelled product wins only at **equal** price. A greener option that costs slightly more (within the company threshold) appears as a note: "🌱 3% more expensive, recycled paper".
+- **ESG report.** History shows the share of eco-labelled products, the number of deliveries and estimated CO₂ for any period; the Excel export includes both columns.
+- **Anti-corruption (principle 10).** Signed mandates, sequential approvals, a hash-chained audit log and Solana anchoring make every purchase traceable to who approved what and when.
+
 ## 6. Security and stability
 - **The agent never holds payment credentials.** The Flitt card token exists only in the payment service's vault (`data/payment_vault.json`, gitignored).
 - **Payment needs a valid Ed25519 Cart Mandate.** It must have the right basket hash, shop and amount, and must not be expired. A forged or edited mandate is rejected; there is a test for this.
@@ -140,6 +148,8 @@ flowchart LR
 |---|---|
 | Gemini agent, function calling, Georgian dialogue | ✅ **Real** |
 | Live search on 25 real Georgian shop websites (prices, photos, links, discounts) | ✅ **Real**: read live, page-verified, cached with a snapshot time |
+| Eco labels (🌱) | ✅ **Real**: read from the product's own name/characteristics |
+| Delivery CO₂ | 🟡 **Estimate**: ~2.5 kg per delivery, labelled "≈" |
 | Open-web candidate search (Gemini + Google Search grounding) | ✅ **Real** |
 | MCP Merchant Gateway (official SDK) | ✅ **Real** server; the *order placement at each shop* is simulated (see below) |
 | Firewall (rules + LLM classifier) | ✅ **Real**; the 2 injection products are **test fixtures** |

@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from uuid import uuid4
 
 from shared.schemas import Basket, BasketDelivery, BasketLine, Product, Supplier
+from shared.sustainability import delivery_co2_kg, eco_labels
 
 MAX_OFFERS_PER_ITEM = 5        # cheapest N offers per item considered in combinations
 MAX_COMBINATIONS = 20_000
@@ -161,6 +162,10 @@ def _discounts(e) -> int:
     return sum(is_discounted(o.product) for o in e.combo)
 
 
+def _eco(e) -> int:
+    return sum(bool(eco_labels(o.product)) for o in e.combo)
+
+
 def options_for(item: ItemRequest) -> list[Option]:
     usable = [p for p in item.offers if p.in_stock and not p.quarantined]
     opts = [Option(item.name, p, item.buy_qty_override.get(p.id) or units_to_buy(item.qty, item.unit, p))
@@ -208,11 +213,14 @@ def _to_basket(ev: _Eval, rank: int, suppliers: dict[str, Supplier]) -> Basket:
                 for sid in sorted(ev.subtotal_by_shop)]
     return Basket(id=f"B-{uuid4().hex[:10]}", rank=rank, lines=lines, delivery=delivery,
                   suppliers_count=len(ev.subtotal_by_shop), delivery_days=ev.days, total_gel=ev.total,
-                  note_ka="", price_snapshot_hash=basket_hash(lines, delivery, ev.total))
+                  note_ka="", price_snapshot_hash=basket_hash(lines, delivery, ev.total),
+                  eco={o.product.id: ", ".join(eco_labels(o.product)) for o in ev.combo if eco_labels(o.product)},
+                  co2_kg=delivery_co2_kg(len(ev.subtotal_by_shop)))
 
 
 def build_alternatives(items: list[ItemRequest], suppliers: dict[str, Supplier],
-                       small_difference_pct: float = 5.0, n: int = 3) -> tuple[list[Basket], list[str]]:
+                       small_difference_pct: float = 5.0, n: int = 3,
+                       prefer_sustainable: bool = False) -> tuple[list[Basket], list[str]]:
     """Return up to n cheapest distinct baskets (incl. delivery) and items with no offer."""
     per_item = [(it, options_for(it)) for it in items]
     missing = [it.name for it, opts in per_item if not opts]
@@ -228,7 +236,10 @@ def build_alternatives(items: list[ItemRequest], suppliers: dict[str, Supplier],
 
     evals = [_evaluate(c, suppliers) for c in itertools.product(*lists)]
     # cheapest first; on (near) equal price fewer shops, then faster delivery win
-    evals.sort(key=lambda e: (e.total, -_discounts(e), len(e.subtotal_by_shop), e.days))
+    # (company option) on EQUAL price: more eco-labelled products first; price is never traded for it
+    key = ((lambda e: (e.total, -_eco(e), len(e.subtotal_by_shop), -_discounts(e), e.days)) if prefer_sustainable
+           else (lambda e: (e.total, -_discounts(e), len(e.subtotal_by_shop), e.days)))
+    evals.sort(key=key)
 
     # Pick the cheapest basket, then the cheapest baskets with a DIFFERENT set of shops,
     # so the 3 alternatives are real choices (not the same basket +0.49 ₾).
@@ -252,7 +263,7 @@ def build_alternatives(items: list[ItemRequest], suppliers: dict[str, Supplier],
                 chosen.append(e)
             if len(chosen) == n:
                 break
-        chosen.sort(key=lambda e: (e.total, -_discounts(e), len(e.subtotal_by_shop), e.days))
+        chosen.sort(key=key)
 
     baskets = [_to_basket(e, i + 1, suppliers) for i, e in enumerate(chosen)]
     _add_notes(baskets, evals, chosen[0], suppliers, small_difference_pct)
@@ -266,6 +277,7 @@ def _add_notes(baskets: list[Basket], evals: list[_Eval], best: _Eval,
     near = [e for e in evals if e.total <= limit and e is not best]
     single = next((e for e in near if len(e.subtotal_by_shop) == 1 and best_shops > 1), None)
     faster = next((e for e in near if e.days < best.days), None)
+    greener = next((e for e in near if _eco(e) > _eco(best)), None)
 
     notes = [f"რეკომენდაცია: ყველაზე იაფი ვარიანტი — {best.total:.2f} ₾ მიტანის ჩათვლით, "
              f"{best_shops} მაღაზია, მიტანა {best.days} დღეში."]
@@ -276,6 +288,11 @@ def _add_notes(baskets: list[Basket], evals: list[_Eval], best: _Eval,
     if faster and faster is not single:
         notes.append(f"შენიშვნა: {faster.total - best.total:.2f} ₾-ით ძვირად ({_pct(faster, best)}%) "
                      f"მიტანა {faster.days} დღეში იქნება {best.days}-ის ნაცვლად.")
+    if greener:
+        labels = sorted({l for o in greener.combo for l in eco_labels(o.product)})
+        notes.append("🌱 მდგრადი არჩევანი: " + (f"{greener.total - best.total:.2f} ₾-ით ძვირად ({_pct(greener, best)}%) "
+                     if greener.total > best.total else "იგივე ფასად ") +
+                     f"{_eco(greener)} პროდუქტი გარემოსთვის უკეთესია ({', '.join(labels)}).")
     baskets[0].note_ka = " ".join(notes)
     for b in baskets[1:]:
         diff = round(b.total_gel - best.total, 2)
@@ -284,6 +301,8 @@ def _add_notes(baskets: list[Basket], evals: list[_Eval], best: _Eval,
             extra.append(f"ნაკლები მაღაზია ({b.suppliers_count})")
         if b.delivery_days < best.days:
             extra.append(f"უფრო სწრაფი მიტანა ({b.delivery_days} დღე)")
+        if len(b.eco) > len(baskets[0].eco):
+            extra.append(f"🌱 მეტი ეკო-პროდუქტი ({len(b.eco)})")
         b.note_ka = (f"#1-ზე {diff:.2f} ₾-ით ძვირი ({100 * diff / best.total:.1f}%)"
                      + (": " + ", ".join(extra) if extra else "") + ".")
 
@@ -314,10 +333,13 @@ def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
         out.append("⚠️ ვერ მოიძებნა: " + ", ".join(missing))
     for b in baskets:
         out.append(f"\n🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ "
-                   f"({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე)")
+                   f"({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე) · "
+                   f"🚚 {b.suppliers_count} მიტანა ≈ {b.co2_kg:g} კგ CO₂"
+                   + (f" · 🌱 {len(b.eco)} ეკო-პროდუქტი" if b.eco else ""))
         for l in b.lines:
             out.append(f"   {l.item}: {suppliers[l.supplier_id].name} — {l.qty:g} × {l.unit_price:.2f} = "
                        f"{l.line_total:.2f} ₾" + (discount_label(by_id[l.product_id]) if l.product_id in by_id else "")
+                       + (f" 🌱 {b.eco[l.product_id]}" if l.product_id in b.eco else "")
                        + f"\n   {unquote(l.url)}")
         for d in b.delivery:
             out.append(f"   მიტანა ({suppliers[d.supplier_id].name}): "

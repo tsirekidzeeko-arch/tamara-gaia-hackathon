@@ -32,6 +32,7 @@ from gateway import catalog, firewall  # noqa: E402
 from gateway.live_search import list_candidates  # noqa: E402
 from payments import flitt  # noqa: E402
 from shared import audit, config  # noqa: E402
+from shared import sustainability as sus  # noqa: E402
 from shared.config import DATA_DIR, DB_PATH  # noqa: E402
 from shared.schemas import CATEGORY_KA, Category  # noqa: E402
 
@@ -513,6 +514,8 @@ def history_rows(start: date, end: date) -> list[dict]:
                     "შეკვეთის სტატუსი": STATUS_KA.get(o.status, o.status),
                     "გადახდა": (o.payment or {}).get("provider", ""), "მომთხოვნი": p.requester,
                     "ანგარიშ-ფაქტურა": o.invoice_no or "",
+                    "🌱 ეკო-ნიშანი": l.eco or "",
+                    "მიტანა (CO₂ ≈ კგ)": sus.delivery_co2_kg(1) if n == 0 else 0.0,
                 })
     return rows
 
@@ -543,6 +546,16 @@ def page_history() -> None:
     m1.metric("შესყიდვები", df["შესყიდვა"].nunique())
     m2.metric("სულ დახარჯული ₾", f"{df['ჯამი ₾'].sum() + df['მიტანის ფასი ₾'].sum():.2f}")
     m3.metric("მაღაზიები", df["მაღაზია"].nunique())
+    st.markdown("#### 🌱 მდგრადობა (UN Global Compact, გარემო)")
+    deliveries = int((df["მიტანა (CO₂ ≈ კგ)"] > 0).sum())
+    eco_n = int((df["🌱 ეკო-ნიშანი"] != "").sum())
+    e1, e2, e3 = st.columns(3)
+    e1.metric("ეკო-ნიშნიანი პროდუქტები", f"{eco_n} / {len(df)}", f"{100 * eco_n / len(df):.0f}%", delta_color="off")
+    e2.metric("მიტანები (შეკვეთები)", deliveries)
+    e3.metric("მიტანის CO₂ (შეფასება)", f"≈ {df['მიტანა (CO₂ ≈ კგ)'].sum():g} კგ")
+    st.caption(f"CO₂ შეფასებაა: ~{sus.CO2_PER_DELIVERY_KG:g} კგ ერთ მიტანაზე (≈10 კმ ქალაქში × 0.25 კგ/კმ). "
+               "ნაკლები მაღაზია = ნაკლები მიტანა. ეკო-ნიშანი იწერება მხოლოდ მაშინ, თუ პროდუქტის სახელში ან "
+               "მახასიათებლებში ჩანს (გადამუშავებული, FSC, EU Ecolabel, ბიო…).")
     st.caption("ხარჯი კატეგორიების მიხედვით, ₾")
     st.bar_chart(df.groupby("კატეგორია (სეგმენტი)")["ჯამი ₾"].sum(), color="#6b2a6e", horizontal=True,
                  height=60 + 46 * df["კატეგორია (სეგმენტი)"].nunique())
@@ -683,7 +696,14 @@ def page_settings() -> None:
         st.markdown("**კომპანიის სტანდარტები** („✨ სტანდარტით“ ღილაკისთვის)")
         dfs = pd.DataFrame([{"ნივთი": k, "სტანდარტი": v} for k, v in (raw.get("defaults") or {}).items()])
         dfs = st.data_editor(dfs, num_rows="dynamic", hide_index=True, width="stretch")
+        st.markdown("**🌱 მდგრადობა (UN Global Compact — გარემოსდაცვითი პრინციპები 7–9)**")
+        green = st.toggle("თანაბარ ფასზე უპირატესობა მიეცეს ეკო-ნიშნიან პროდუქტს და ნაკლებ მიტანას",
+                          value=bool(raw.get("prefer_sustainable")), key="prefer-sus")
+        st.caption("ფასი ყოველთვის მთავარია: თამარა მდგრადობისთვის ძვირს არ აირჩევს. თუ მდგრადი ვარიანტი ცოტათი "
+                   "ძვირია (კომპანიის ზღვრის ფარგლებში), ის შენიშვნად ჩანს 🌱. ყოველ ვარიანტს აქვს მიტანების რაოდენობა "
+                   "და CO₂-ის შეფასება; ისტორიაში — ESG ანგარიში.")
         if st.button("💾 შენახვა", key="save-legal", type="primary"):
+            raw["prefer_sustainable"] = bool(green)
             raw["legal"] = new
             raw["defaults"] = {r["ნივთი"]: r["სტანდარტი"] for _, r in dfs.iterrows() if r["ნივთი"]}
             save_company(raw)
