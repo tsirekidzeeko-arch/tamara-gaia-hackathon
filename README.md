@@ -129,6 +129,13 @@ flowchart LR
 - **Auto-buy limit per category, and hard limits** (per purchase, per day, purchases per day).
 - **Telegram:** `/rules` shows the current rules. Approval requests go to each approver's own chat.
 
+## 5a. Analytics and reports
+- **🏠 Home = analytics.** Spend by month split by category, KPIs (spent, purchases, average check, shops, eco share), status donut, top shops and top products. Only purchases with status ✅ count as spend.
+- **One clear status per purchase:** ✅ purchased · ⏳ in progress · ❌ cancelled · 💳 payment failed · ↩️ refunded · ⛔ blocked.
+- **Excel export (4 sheets):** all lines with statuses, a month × category pivot, statuses by month, and shops. It has filters, a frozen header and ₾ formatting, ready for analytics.
+- **Options as tables on the platform:** each of the 3 baskets is a table (shop, product, qty, price, unit price, discount, delivery, link). Telegram gets the compact text version.
+- **Demo history (clearly labelled):** an optional switch adds 6 months of past purchases marked `🧪 სადემო` (IDs `DEMO-…`), kept in a separate file. It never touches real purchases, the audit log or Solana. Real purchases are marked `ნამდვილი`.
+
 ## 5b. Sustainability (UN Global Compact)
 Tamara supports the environmental principles of the UN Global Compact (principles 7–9) without ever trading price for slogans:
 - **Eco labels, from the product itself.** Tamara marks a product 🌱 only when its own name or characteristics show a recognised label: recycled, FSC / PEFC, EU Ecolabel, Blue Angel, Nordic Swan, organic / bio, biodegradable, refill. "ეკონომ" (economy) is not treated as an eco label. Detection is deterministic code (`shared/sustainability.py`), not the LLM.

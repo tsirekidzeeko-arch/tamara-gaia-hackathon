@@ -17,6 +17,25 @@
         "true"
       ],
       "port": 8501
+    },
+    {
+      "name": "dashboard-qa",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DASHBOARD_PASSWORD=",
+        "TELEGRAM_BOT_TOKEN=",
+        "TAMARA_DB=/private/tmp/claude-501/s/561420529986/scratchpad/qa.db",
+        "uv",
+        "run",
+        "streamlit",
+        "run",
+        "dashboard/app.py",
+        "--server.port",
+        "8502",
+        "--server.headless",
+        "true"
+      ],
+      "port": 8502
     }
   ]
 }

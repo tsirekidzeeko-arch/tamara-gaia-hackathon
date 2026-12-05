@@ -312,6 +312,23 @@ def _pct(e: _Eval, best: _Eval) -> str:
 
 
 # ------------------------------------------------------------------ analysis text
+def basket_rows(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier]) -> list[dict]:
+    """One option as table rows (platform): shop, product, qty, prices, discount, delivery, link."""
+    fee = {d.supplier_id: d for d in b.delivery}
+    rows = []
+    for l in b.lines:
+        p = by_id.get(l.product_id)
+        d = fee.get(l.supplier_id)
+        rows.append({"მაღაზია": suppliers[l.supplier_id].name, "პროდუქტი": p.title_ka if p else l.item,
+                     "რაოდ.": l.qty, "ფასი ₾": l.unit_price, "ჯამი ₾": l.line_total,
+                     "₾ / ერთეული": (unit_price_ka(p) if p else "").replace("≈ ", ""),
+                     "ფასდაკლება": (f"🔥 -{p.characteristics.get('discount_pct', '?')}% (იყო {p.characteristics['old_price_gel']} ₾)"
+                                    if p and is_discounted(p) else ""),
+                     "მიტანა": ("უფასო" if d and d.fee == 0 else f"{d.fee:.2f} ₾") + f" · {d.days} დღე" if d else "",
+                     "🌱": b.eco.get(l.product_id, ""), "ბმული": unquote(l.url)})
+    return rows
+
+
 def unit_price_ka(p: Product) -> str:
     """Comparable unit price, e.g. '≈ 0.017 ₾/ფურცელი' or '≈ 48.00 ₾/კგ' ('' if unknown).
     Packs first (a '80გ' in a paper title is density, not weight); weight/volume only for food & consumables."""

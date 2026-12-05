@@ -28,6 +28,7 @@ from agent import session as store  # noqa: E402
 from agent.session import Reply, Session  # noqa: E402
 from agent.tamara import Tamara  # noqa: E402
 from control import purchase as control  # noqa: E402
+from control import reports  # noqa: E402
 from gateway import catalog, firewall  # noqa: E402
 from gateway.live_search import list_candidates  # noqa: E402
 from payments import flitt  # noqa: E402
@@ -245,12 +246,12 @@ def gate() -> None:
 gate()
 
 # ------------------------------------------------------------------ sidebar
-PAGES = ["💬 ახალი მოთხოვნა", "✅ დასტურები", "📦 შეკვეთები", "📊 ისტორია / ანგარიში",
+PAGES = ["🏠 მთავარი", "💬 ახალი მოთხოვნა", "✅ დასტურები", "📦 შეკვეთები", "📊 ისტორია / ანგარიში",
          "⚙️ პარამეტრები", "🛡️ უსაფრთხოება", "📜 ჟურნალი"]
 with st.sidebar:
     st.image(str(ASSETS / "logo.png"), width="stretch")
     st.caption("AI შესყიდვების აგენტი ქართული კომპანიებისთვის")
-    page = st.radio("გვერდი", PAGES, label_visibility="collapsed")
+    page = st.radio("გვერდი", PAGES, label_visibility="collapsed", key="nav")
     st.text_input("თქვენი სახელი", key="user_name", placeholder="თანამშრომელი")
     company = catalog.load_company()
     v = flitt.vault()
@@ -293,7 +294,8 @@ def render_reply(r: Reply, key: str, sid: str, s: Session | None = None) -> None
                         st.image(u, caption=c[:120], width="stretch")
                     except Exception:
                         st.caption(c[:120])
-        st.markdown(esc(r.text))
+        if not alternatives_table(r, s):
+            st.markdown(esc(r.text))
         if r.document and Path(r.document).exists():
             st.download_button("📄 ანგარიშ-ფაქტურა + ზედნადები (MOCK)", Path(r.document).read_bytes(),
                                file_name=Path(r.document).name, mime="text/html", key=f"doc-{key}")
@@ -308,6 +310,35 @@ def render_reply(r: Reply, key: str, sid: str, s: Session | None = None) -> None
             for c, b in zip(cols, row):
                 if c.button(b.label, key=f"b-{key}-{j}-{b.data}", width="stretch"):
                     press(sid, b.data)
+
+
+def alternatives_table(r: Reply, s: Session | None) -> bool:
+    """Tamara's 3 options as clean tables (Excel-style). False -> caller shows the plain text."""
+    if r.kind != "alternatives" or not r.parts or not s:
+        return False
+    ids = [b.data.split(":", 1)[1] for row in r.buttons for b in row if b.data.startswith("choose:")]
+    baskets = [b for b in s.baskets if b.id in ids]
+    if not baskets or len(baskets) != len(ids):
+        return False
+    from gateway.optimizer import basket_rows
+    by_id = {p.id: p for ps in s.offers.values() for p in ps}
+    sups = {x.id: x for x in catalog.get_suppliers(trusted_only=False)}
+    st.markdown(esc(r.parts[0]))
+    for b in baskets:
+        st.markdown(f"##### 🛒 ვარიანტი #{b.rank}{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} — "
+                    f"**{b.total_gel:.2f} ₾** მიტანის ჩათვლით · {b.suppliers_count} მაღაზია · "
+                    f"მიტანა {b.delivery_days} დღე · ≈{b.co2_kg:g} კგ CO₂")
+        df = pd.DataFrame(basket_rows(b, by_id, sups))
+        df = df.drop(columns=[c for c in ("🌱", "ფასდაკლება", "₾ / ერთეული") if not df[c].astype(bool).any()])
+        st.dataframe(df, hide_index=True, width="stretch", column_config={
+            "ბმული": st.column_config.LinkColumn("ბმული", display_text="🔗 პროდუქტი"),
+            "ფასი ₾": st.column_config.NumberColumn(format="%.2f ₾"),
+            "ჯამი ₾": st.column_config.NumberColumn(format="%.2f ₾")})
+        if b.note_ka:
+            st.caption("💬 " + b.note_ka)
+    rest = r.text.split(r.parts[-1], 1)
+    st.markdown(esc(r.parts[-1] + (rest[1] if len(rest) > 1 else "")))
+    return True
 
 
 def press(sid: str, data: str) -> None:
@@ -494,75 +525,163 @@ def page_orders() -> None:
 
 
 # ================================================================== 4. history + Excel
-def history_rows(start: date, end: date) -> list[dict]:
-    rows = []
-    for p in control.all_purchases():
-        d = p.created_at.astimezone().date()
-        if not (start <= d <= end):
-            continue
-        for o in p.orders:
-            for n, l in enumerate(o.lines):
-                rows.append({
-                    "თარიღი": p.created_at.astimezone().strftime("%Y-%m-%d %H:%M"), "შესყიდვა": p.id,
-                    "დასახელება": l.title, "მოთხოვნა": l.item,
-                    "კატეგორია (სეგმენტი)": CATEGORY_KA.get(l.category, str(l.category)),
-                    "მახასიათებლები": l.item, "მაღაზია": o.supplier_name, "ერთეულის ფასი ₾": l.unit_price,
-                    "რაოდენობა": l.qty, "ჯამი ₾": l.line_total,
-                    "მიტანის ფასი ₾": o.delivery_fee if n == 0 else 0.0,
-                    "შეკვეთის ჯამი ₾": o.amount if n == 0 else None, "ბმული": l.url,
-                    "შეკვეთის სტატუსი": STATUS_KA.get(o.status, o.status),
-                    "გადახდა": (o.payment or {}).get("provider", ""), "მომთხოვნი": p.requester,
-                    "ანგარიშ-ფაქტურა": o.invoice_no or "",
-                    "🌱 ეკო-ნიშანი": l.eco or "",
-                    "მიტანა (CO₂ ≈ კგ)": sus.delivery_co2_kg(1) if n == 0 else 0.0,
-                })
-    return rows
+def demo_history_on() -> bool:
+    return bool(control.demo_modes().get("demo_history", True))
 
 
-def to_excel(df: pd.DataFrame) -> bytes:
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine="openpyxl") as xw:
-        df.to_excel(xw, index=False, sheet_name="შესყიდვები")
-        ws = xw.sheets["შესყიდვები"]
-        for col in ws.columns:
-            ws.column_dimensions[col[0].column_letter].width = min(
-                60, max(12, max(len(str(c.value or "")) for c in col) + 2))
-        ws.freeze_panes = "A2"
-    return buf.getvalue()
+def report_df(start: date, end: date) -> pd.DataFrame:
+    return reports.report(control.all_purchases(), start, end, demo_history_on())
+
+
+def money(x: float) -> str:
+    return f"{x:,.2f} ₾".replace(",", " ")
+
+
+TABLE_CFG = {
+    "ბმული": st.column_config.LinkColumn("ბმული", display_text="🔗 გახსნა"),
+    "ერთეულის ფასი ₾": st.column_config.NumberColumn(format="%.2f ₾"),
+    "ჯამი ₾": st.column_config.NumberColumn(format="%.2f ₾"),
+    "მიტანა ₾": st.column_config.NumberColumn(format="%.2f ₾"),
+    "მიტანის CO₂ ≈ კგ": st.column_config.NumberColumn(format="%.1f"),
+}
+
+
+def demo_switch(key: str) -> None:
+    on = demo_history_on()
+    st.session_state[key] = on
+    st.toggle("🧪 სადემო ისტორია (ბოლო 6 თვე)", key=key, help="აშკარად მონიშნული სადემო შესყიდვები (DEMO-…), "
+              "ცალკე ფაილში. ნამდვილ შესყიდვებს, ჟურნალს და Solana-ს არ ეხება.",
+              on_change=lambda: control.set_demo_mode("demo_history", bool(st.session_state[key])))
+
+
+def page_home() -> None:
+    import altair as alt
+    hero("🏠 მთავარი — შესყიდვების ანალიტიკა",
+         "რამდენი დაიხარჯა, რაზე და სად — თვეების მიხედვით. თამარა ყველა შესყიდვას იმახსოვრებს.")
+    c1, c2, c3 = st.columns([2, 2, 3])
+    period = c1.selectbox("პერიოდი", ["ბოლო 6 თვე", "ბოლო 3 თვე", "ეს წელი", "ყველა"], key="home-period")
+    today = date.today()
+    def months_back(n: int) -> date:
+        y, m = divmod(today.year * 12 + today.month - 1 - n, 12)
+        return date(y, m + 1, 1)
+    start = {"ბოლო 6 თვე": months_back(6), "ბოლო 3 თვე": months_back(3),
+             "ეს წელი": today.replace(month=1, day=1), "ყველა": date(2000, 1, 1)}[period]
+    with c3:
+        demo_switch("demo-home")
+    df = report_df(start, today)
+    if df.empty:
+        st.info("ამ პერიოდში შესყიდვა ჯერ არ არის. დაიწყეთ 💬 ახალი მოთხოვნით.")
+        return
+    if demo_history_on():
+        st.caption("🧪 გრაფიკებში ჩართულია **სადემო ისტორია** (DEMO-…), აშკარად მონიშნული. "
+                   "ნამდვილი შესყიდვები ცხრილში მონიშნულია როგორც „ნამდვილი“.")
+    k = reports.kpis(df)
+    month = today.strftime("%Y-%m")
+    b = reports.spent(df)
+    this = float((b[b["თვე"] == month]["ჯამი ₾"] + b[b["თვე"] == month]["მიტანა ₾"]).sum()) if not b.empty else 0
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("💰 დახარჯული (შესყიდული)", money(k["spent"]), f"ამ თვეში {money(this)}", delta_color="off")
+    m2.metric("🛒 შესყიდვები", k["purchases"], f"სულ მოთხოვნა: {k['all_requests']}", delta_color="off")
+    m3.metric("🧾 საშუალო ჩეკი", money(k["avg"]))
+    m4.metric("🏪 მაღაზიები", k["shops"], f"🌱 ეკო {k['eco_share']:.0f}%", delta_color="off")
+
+    pv = reports.monthly_by_category(df)
+    with st.container(border=True):
+        st.markdown("#### 📅 ხარჯი თვეების მიხედვით (კატეგორიებად)")
+        if pv.empty:
+            st.caption("შესყიდული პროდუქცია ჯერ არ არის.")
+        else:
+            long = pv.reset_index().melt(id_vars="თვე", var_name="კატეგორია", value_name="₾")
+            cats = list(pv.columns)
+            bars = alt.Chart(long).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+                x=alt.X("თვე:N", title=None, axis=alt.Axis(labelAngle=0)),
+                y=alt.Y("sum(₾):Q", title="₾", stack=True),
+                color=alt.Color("კატეგორია:N", scale=alt.Scale(domain=cats, range=reports.CATEGORY_COLORS[:len(cats)]),
+                                legend=alt.Legend(orient="bottom", title=None)),
+                tooltip=["თვე", "კატეგორია", alt.Tooltip("₾:Q", format=",.2f")])
+            totals = alt.Chart(long).transform_aggregate(სულ="sum(₾)", groupby=["თვე"]).mark_text(
+                dy=-8, color="#3a1450", fontWeight="bold").encode(x="თვე:N", y="სულ:Q", text=alt.Text("სულ:Q", format=",.0f"))
+            st.altair_chart((bars + totals).properties(height=330), width="stretch")
+
+    left, right = st.columns(2)
+    with left, st.container(border=True):
+        st.markdown("#### 📌 სტატუსები")
+        stt = df.groupby("სტატუსი")["შესყიდვა"].nunique().reindex(reports.STATUS_ORDER).dropna().reset_index()
+        stt.columns = ["სტატუსი", "რაოდენობა"]
+        donut = alt.Chart(stt).mark_arc(innerRadius=62, outerRadius=105).encode(
+            theta="რაოდენობა:Q",
+            color=alt.Color("სტატუსი:N", scale=alt.Scale(domain=reports.STATUS_ORDER, range=reports.STATUS_COLORS),
+                            legend=alt.Legend(orient="right", title=None)),
+            tooltip=["სტატუსი", "რაოდენობა"])
+        st.altair_chart(donut.properties(height=250), width="stretch")
+    with right, st.container(border=True):
+        st.markdown("#### 🏪 ტოპ მაღაზიები")
+        if not b.empty:
+            shops = (b.assign(სულ=b["ჯამი ₾"] + b["მიტანა ₾"]).groupby("მაღაზია")["სულ"].sum()
+                     .sort_values(ascending=False).head(6).reset_index())
+            st.altair_chart(alt.Chart(shops).mark_bar(cornerRadiusEnd=4, color="#6b2a6e").encode(
+                x=alt.X("სულ:Q", title="₾"), y=alt.Y("მაღაზია:N", sort="-x", title=None),
+                tooltip=["მაღაზია", alt.Tooltip("სულ:Q", format=",.2f")]).properties(height=250),
+                width="stretch")
+
+    with st.container(border=True):
+        st.markdown("#### 🏆 ყველაზე ხშირად შესყიდული პროდუქცია")
+        if not b.empty:
+            top = (b.groupby(["პროდუქტი", "კატეგორია"]).agg(**{"რაოდენობა": ("რაოდენობა", "sum"),
+                                                              "შესყიდვები": ("შესყიდვა", "nunique"),
+                                                              "დახარჯული ₾": ("ჯამი ₾", "sum")})
+                   .sort_values("დახარჯული ₾", ascending=False).head(8).reset_index())
+            st.dataframe(top, hide_index=True, width="stretch", column_config={
+                "დახარჯული ₾": st.column_config.ProgressColumn(format="%.2f ₾", min_value=0,
+                                                              max_value=float(top["დახარჯული ₾"].max()))})
+    c1, c2 = st.columns(2)
+    c1.download_button("⬇️ Excel ანგარიში (4 ფურცელი)", reports.to_excel(df), width="stretch",
+                       file_name=f"tamara_report_{start}_{today}.xlsx", type="primary",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    c2.button("💬 ახალი მოთხოვნა", width="stretch", on_click=lambda: st.session_state.update(nav=PAGES[1]))
 
 
 def page_history() -> None:
-    hero("📊 ისტორია / ანგარიში", "ყველა შესყიდვა ერთ ადგილას — ნებისმიერი პერიოდის ანგარიში Excel-ში.")
+    hero("📊 ისტორია / ანგარიში", "ყველა შესყიდვა ცხრილად, სტატუსებით — ნებისმიერი პერიოდი, ფილტრები და Excel.")
     today = date.today()
-    c1, c2 = st.columns(2)
-    start = c1.date_input("დან", today.replace(day=1))
+    c1, c2, c3 = st.columns([2, 2, 3])
+    start = c1.date_input("დან", today.replace(day=1) - timedelta(days=150))
     end = c2.date_input("მდე", today)
-    df = pd.DataFrame(history_rows(start, end))
+    with c3:
+        demo_switch("demo-hist")
+    df = report_df(start, end)
     if df.empty:
         st.info("ამ პერიოდში შესყიდვა არ ყოფილა.")
         return
-    m1, m2, m3 = st.columns(3)
-    m1.metric("შესყიდვები", df["შესყიდვა"].nunique())
-    m2.metric("სულ დახარჯული ₾", f"{df['ჯამი ₾'].sum() + df['მიტანის ფასი ₾'].sum():.2f}")
-    m3.metric("მაღაზიები", df["მაღაზია"].nunique())
-    st.markdown("#### 🌱 მდგრადობა (UN Global Compact, გარემო)")
-    deliveries = int((df["მიტანა (CO₂ ≈ კგ)"] > 0).sum())
-    eco_n = int((df["🌱 ეკო-ნიშანი"] != "").sum())
-    e1, e2, e3 = st.columns(3)
-    e1.metric("ეკო-ნიშნიანი პროდუქტები", f"{eco_n} / {len(df)}", f"{100 * eco_n / len(df):.0f}%", delta_color="off")
-    e2.metric("მიტანები (შეკვეთები)", deliveries)
-    e3.metric("მიტანის CO₂ (შეფასება)", f"≈ {df['მიტანა (CO₂ ≈ კგ)'].sum():g} კგ")
-    st.caption(f"CO₂ შეფასებაა: ~{sus.CO2_PER_DELIVERY_KG:g} კგ ერთ მიტანაზე (≈10 კმ ქალაქში × 0.25 კგ/კმ). "
-               "ნაკლები მაღაზია = ნაკლები მიტანა. ეკო-ნიშანი იწერება მხოლოდ მაშინ, თუ პროდუქტის სახელში ან "
-               "მახასიათებლებში ჩანს (გადამუშავებული, FSC, EU Ecolabel, ბიო…).")
-    st.caption("ხარჯი კატეგორიების მიხედვით, ₾")
-    st.bar_chart(df.groupby("კატეგორია (სეგმენტი)")["ჯამი ₾"].sum(), color="#6b2a6e", horizontal=True,
-                 height=60 + 46 * df["კატეგორია (სეგმენტი)"].nunique())
-    st.dataframe(df, column_config={"ბმული": st.column_config.LinkColumn("ბმული", display_text="🔗")},
-                 hide_index=True, width="stretch")
-    st.download_button("⬇️ Excel-ში ჩამოტვირთვა", to_excel(df), width="content",
+    f1, f2, f3 = st.columns(3)
+    stat = f1.multiselect("სტატუსი", [x for x in reports.STATUS_ORDER if x in set(df["სტატუსი"])])
+    cat = f2.multiselect("კატეგორია", sorted(df["კატეგორია"].unique()))
+    shop = f3.multiselect("მაღაზია", sorted(df["მაღაზია"].unique()))
+    if stat:
+        df = df[df["სტატუსი"].isin(stat)]
+    if cat:
+        df = df[df["კატეგორია"].isin(cat)]
+    if shop:
+        df = df[df["მაღაზია"].isin(shop)]
+    k = reports.kpis(df)
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("💰 დახარჯული", money(k["spent"]))
+    m2.metric("🛒 შესყიდული", k["purchases"])
+    m3.metric("📋 სულ მოთხოვნა", k["all_requests"])
+    m4.metric("🧾 საშუალო ჩეკი", money(k["avg"]))
+    st.dataframe(df, column_config=TABLE_CFG, hide_index=True, width="stretch", height=430)
+    st.download_button("⬇️ Excel-ში ჩამოტვირთვა (4 ფურცელი: შესყიდვები, თვეები, სტატუსები, მაღაზიები)",
+                       reports.to_excel(df), width="content", type="primary",
                        file_name=f"tamara_purchases_{start}_{end}.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    st.markdown("#### 🌱 მდგრადობა (UN Global Compact, გარემო)")
+    b = reports.spent(df)
+    e1, e2, e3 = st.columns(3)
+    e1.metric("ეკო-ნიშნიანი პროდუქტები", f"{int((b['🌱 ეკო-ნიშანი'] != '').sum())} / {len(b)}")
+    e2.metric("მიტანები (შეკვეთები)", int((b["მიტანის CO₂ ≈ კგ"] > 0).sum()))
+    e3.metric("მიტანის CO₂ (შეფასება)", f"≈ {b['მიტანის CO₂ ≈ კგ'].sum():g} კგ")
+    st.caption(f"CO₂ შეფასებაა: ~{sus.CO2_PER_DELIVERY_KG:g} კგ ერთ მიტანაზე (≈10 კმ ქალაქში × 0.25 კგ/კმ). "
+               "ეკო-ნიშანი იწერება მხოლოდ მაშინ, თუ პროდუქტის სახელში ან მახასიათებლებში ჩანს.")
 
 
 # ================================================================== 5. settings
@@ -809,5 +928,5 @@ def page_audit() -> None:
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", height=520)
 
 
-{PAGES[0]: page_request, PAGES[1]: page_approvals, PAGES[2]: page_orders, PAGES[3]: page_history,
- PAGES[4]: page_settings, PAGES[5]: page_security, PAGES[6]: page_audit}[page]()
+{PAGES[0]: page_home, PAGES[1]: page_request, PAGES[2]: page_approvals, PAGES[3]: page_orders,
+ PAGES[4]: page_history, PAGES[5]: page_settings, PAGES[6]: page_security, PAGES[7]: page_audit}[page]()
