@@ -168,11 +168,12 @@ class Bot:
         await q.answer("✔︎")
         if q.data == "noop":
             return
-        if q.data.startswith("ans:"):                   # show the chosen answer on the button row
+        if q.data.startswith(("ans:", "man:")):         # the card shows the chosen answer, buttons disappear
             try:
                 label = next(b.text for row in q.message.reply_markup.inline_keyboard for b in row
                              if b.callback_data == q.data)
-                await ctx.bot.send_message(chat, f"✔︎ {label}")
+                mark = "✍️ ველოდები თქვენს პასუხს…" if q.data.startswith("man:") else f"✅ {label}"
+                await q.edit_message_text(f"{q.message.text}\n{mark}", reply_markup=None)
             except Exception:
                 pass
         async with self.locks[chat]:

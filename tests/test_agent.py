@@ -72,10 +72,11 @@ def test_search_is_blocked_until_clarified_and_questions_cover_every_gap(db):
     assert searched == []                                             # code refused the search
     assert "blocked" in llm.seen[0][1][1]["error"]
     fields = {q.field for q in s.questions}
-    assert {"name", "qty", "variant", "brand"} <= fields                        # code added the missing questions
+    assert {"name", "qty", "variant"} <= fields and "brand" not in fields  # broom: brand doesn't matter                       # code added the missing questions
     var_q = next(q for q in s.questions if q.field == "variant")
     assert ANY in var_q.options and STANDARD in var_q.options
-    assert len(replies) == 1 and replies[0].kind == "question" and replies[0].buttons
+    assert len(replies) == 1 + len(s.questions)                          # intro + one card per question
+    assert all(r.kind == "question" for r in replies) and all(r.buttons for r in replies[1:])
 
 
 def test_buttons_collected_then_one_llm_turn_then_search_and_present(db):
@@ -97,7 +98,6 @@ def test_buttons_collected_then_one_llm_turn_then_search_and_present(db):
     s = Session()
     t.handle_text(s, "მომიძებნე ასაღები")
     qs = list(s.questions)
-    assert any(q.field == "brand" and ANY in q.options for q in qs)   # brand asked (added by code)
     for q in qs[:-1]:
         assert t.handle_button(s, f"ans:{q.id}:0") == []                # waits for the other answers
     out = t.handle_button(s, f"ans:{qs[-1].id}:0", notify=progress.append)
@@ -160,3 +160,23 @@ def test_audit_chain_detects_tampering(tmp_path):
     conn.execute("UPDATE audit SET payload_json='{\"i\": 99}' WHERE seq=2")
     conn.commit()
     assert audit.verify(db)["broken_at"] == 2
+
+
+def test_brand_asked_only_when_it_matters_and_manual_answer(db):
+    coffee = {"original_text": "ყავა", "search_term": "ყავა", "category": "food", "qty": None, "unit": None,
+              "variant": "დაფქული", "brand": None, "brand_matters": True}
+    llm = FakeLLM([[("set_items", {"items": [coffee]})],
+                   [("ask_clarification", {"intro_ka": "", "questions": []})],
+                   [("reply", {"text_ka": "მადლობა"})]])
+    t = Tamara(llm=llm, search_fn=fake_search, candidates_fn=None, db_path=db)
+    s = Session()
+    t.handle_text(s, "ყავა")
+    assert {q.field for q in s.questions} == {"brand", "qty"}          # code added both
+    brand_q = next(q for q in s.questions if q.field == "brand")
+    qty_q = next(q for q in s.questions if q.field == "qty")
+    assert ANY in brand_q.options and "✍️ ჩავწერ ხელით" in qty_q.options
+    t.handle_button(s, f"ans:{brand_q.id}:{brand_q.options.index(ANY)}")
+    prompt = t.handle_button(s, f"man:{qty_q.id}")
+    assert "ჩაწერეთ" in prompt[0].text and s.awaiting_answer == qty_q.id
+    out = t.handle_text(s, "3 კგ")                                     # typed answer -> all answered -> LLM turn
+    assert qty_q.answer == "3 კგ" and out[-1].text == "მადლობა"

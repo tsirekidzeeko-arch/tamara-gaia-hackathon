@@ -18,6 +18,9 @@ from shared.schemas import Basket, Category, Product
 
 ANY = "არ აქვს მნიშვნელობა"
 STANDARD = "✨ შენ გადაწყვიტე სტანდარტით"
+MANUAL = "✍️ ჩავწერ ხელით"
+# short, clear button labels for the special answers
+LABELS = {ANY: "🤷 არ აქვს მნიშვნელობა", STANDARD: "✨ სტანდარტით", MANUAL: MANUAL, "კი": "✅ კი", "არა": "❌ არა"}
 
 
 class DraftItem(BaseModel):
@@ -28,6 +31,7 @@ class DraftItem(BaseModel):
     unit: str | None = None
     variant: str | None = None         # concrete variant, or ANY
     brand: str | None = None           # concrete brand, or ANY
+    brand_matters: bool = False        # asked only where brand usually matters (coffee, electronics…)
     name_confirmed: bool = True        # False while "აქანდაზს გულისხმობთ?" is unanswered
     assumption_ka: str = ""            # stated in the analysis ("ავიღე კომპანიის სტანდარტი: …")
 
@@ -39,7 +43,7 @@ class DraftItem(BaseModel):
             out.append("unit")
         if not (self.variant or "").strip():
             out.append("variant")
-        if not (self.brand or "").strip():
+        if self.brand_matters and not (self.brand or "").strip():
             out.append("brand")
         if not self.name_confirmed:
             out.append("name")
@@ -78,6 +82,7 @@ class Session(BaseModel):
     baskets: list[Basket] = Field(default_factory=list)
     missing_items: list[str] = Field(default_factory=list)
     chosen_basket_id: str | None = None
+    awaiting_answer: str | None = None                                    # question id answered by typing
     history: list[dict] = Field(default_factory=list)                     # LLM conversation (serialized)
     steps: list[str] = Field(default_factory=list)                        # human-readable agent log
 

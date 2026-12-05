@@ -17,7 +17,7 @@ from typing import Callable
 
 from agent import session as store
 from agent.llm import LLM, GeminiLLM, small_json
-from agent.session import ANY, STANDARD, Button, DraftItem, Question, Reply, Session
+from agent.session import ANY, LABELS, MANUAL, STANDARD, Button, DraftItem, Question, Reply, Session
 from gateway.catalog import add_trusted_from_candidate, get_suppliers, load_company
 from gateway.live_search import SearchResult, search_candidates, search_trusted
 from gateway.optimizer import ItemRequest, analysis_ka, build_alternatives
@@ -34,9 +34,9 @@ SYSTEM = f"""შენ ხარ „თამარა“ — ქართულ
    - search_term = პროდუქტის სწორი სახელწოდება ძებნისთვის. თუ თანამშრომელმა სასაუბრო/არასწორი სიტყვა დაწერა (მაგ. „ასაღები“ → „აქანდაზი“), search_term-ში ჩაწერე სწორი, name_confirmed=false და დაზუსტებაში ჰკითხე („აქანდაზს გულისხმობთ?“). ეს ყველა კატეგორიას ეხება.
    - category: office | food | hygiene | household | furniture | electronics.
    - არასოდეს მოიგონო რაოდენობა ან სახეობა. თუ არ წერია — დატოვე ცარიელი (null) და იკითხე.
-   - variant = რომელი სახეობა/ზომა/შეფუთვა; brand = კონკრეტული ბრენდი. თუ თანამშრომელმა თქვა „არ აქვს მნიშვნელობა“ — ჩაწერე ზუსტად „{ANY}“.
+   - variant = რომელი სახეობა/ზომა/შეფუთვა; brand = კონკრეტული ბრენდი. brand_matters=true მხოლოდ იმ პროდუქტებზე, სადაც ბრენდი ჩვეულებრივ მნიშვნელოვანია (ყავა, ჩაი, სასმელი, სარეცხი/ჰიგიენის საშუალებები, ტექნიკა); ზოგად ნივთებზე (ჭიკარტი, მაგიდა, ცოცხი, ქაღალდის სამაგრი, ჭიქა) brand_matters=false და ბრენდს არ კითხულობ. თუ თანამშრომელმა თქვა „არ აქვს მნიშვნელობა“ — ჩაწერე ზუსტად „{ANY}“.
    - ბუნდოვანი ზომები („პატარა“, „საშუალო“, „დიდი“) გადაიყვანე ამ პროდუქტისთვის ჩვეულ კონკრეტულ ზომად (მაგ. ყავა „საშუალო“ ≈ 250 გრ შეფუთვა) და assumption_ka-ში დაწერე. ღილაკებშიც კონკრეტული მნიშვნელობა აჩვენე: „საშუალო (~250 გრ)“.
-2. თუ რამე აკლია — `ask_clarification`: ყველა პოზიციის კითხვა ერთად. ერთი კითხვა = ერთი ველი (name, variant, brand ან qty — რაოდენობა, სახეობა და ბრენდი ცალ-ცალკე კითხვებია; ბრენდის კითხვაში შესთავაზე 2–3 ცნობილი ბრენდი ამ პროდუქტისთვის; qty-ის პასუხი შეიცავს ერთეულსაც, მაგ. „2 კგ“). თითო პოზიციაზე მხოლოდ ის ველები, რაც აკლია; variant-ზე 1 ყველაზე მნიშვნელოვანი კითხვა. თითოეულს 2–3 მოკლე პასუხის ვარიანტი (ღილაკისთვის ≤ 30 სიმბოლო). ეს ამთავრებს შენს სვლას.
+2. თუ რამე აკლია — `ask_clarification`: ყველა პოზიციის კითხვა ერთად. ერთი კითხვა = ერთი ველი (name, variant, brand ან qty — რაოდენობა, სახეობა და ბრენდი ცალ-ცალკე კითხვებია; ბრენდს კითხულობ მხოლოდ თუ brand_matters=true და შესთავაზე 2–3 ცნობილი ბრენდი; qty-ის პასუხი შეიცავს ერთეულსაც, მაგ. „2 კგ“). თითო პოზიციაზე მხოლოდ ის ველები, რაც აკლია; variant-ზე 1 ყველაზე მნიშვნელოვანი კითხვა. თითოეულს 2–3 მოკლე პასუხის ვარიანტი (ღილაკისთვის ≤ 30 სიმბოლო). ეს ამთავრებს შენს სვლას.
 3. თუ თანამშრომელმა „{STANDARD}“ აირჩია — `get_standards`-ით აიღე კომპანიის სტანდარტი/ბოლო არჩევანი, ჩაწერე და assumption_ka-ში მიუთითე („ავიღე კომპანიის სტანდარტი: …“). თუ სტანდარტი არ არსებობს, აირჩიე ყველაზე გავრცელებული ვარიანტი და ეს assumption_ka-ში მკაფიოდ დაწერე.
 4. როცა ყველაფერი ცნობილია — `search_offers` (ყველა პოზიცია ერთად), შემდეგ `build_alternatives`, შემდეგ `present_alternatives` მოკლე დასაბუთებით.
    ფასებს და ჯამებს არასოდეს ითვლი თავად — მხოლოდ ინსტრუმენტების შედეგები.
@@ -53,7 +53,7 @@ TOOLS = [
              "category": {"type": "string", "enum": [c.value for c in Category]},
              "qty": {"type": ["number", "null"]}, "unit": {"type": ["string", "null"]},
              "variant": {"type": ["string", "null"]}, "brand": {"type": ["string", "null"]},
-             "name_confirmed": {"type": "boolean"},
+             "brand_matters": {"type": "boolean"}, "name_confirmed": {"type": "boolean"},
              "assumption_ka": {"type": "string"}},
          "required": ["original_text", "search_term", "category"]}}}, "required": ["items"]}},
     {"name": "get_standards", "description": "Company standards and last remembered choices for product terms.",
@@ -123,6 +123,15 @@ class Tamara:
     # -------------------------------------------------------------- public entry points
     def handle_text(self, s: Session, text: str, notify: Notify = lambda r: None) -> list[Reply]:
         """A free-text message from the employee (new request, follow-up, answer)."""
+        q = next((q for q in s.questions if q.id == s.awaiting_answer and q.answer is None), None)
+        s.awaiting_answer = None
+        if q is not None:                               # typed answer to a "✍️ ჩავწერ ხელით" question
+            q.answer = text.strip()
+            s.log(f"პასუხი (ხელით): {s.items[q.item_index].search_term} / {q.field} → {q.answer}")
+            if s.open_questions():
+                store.save(s, db_path=self.db_path)
+                return [Reply(f"✔︎ ჩავწერე: {q.answer}")]
+            return self._run(s, "პასუხები:\n" + self._answers_summary(s), notify)
         open_qs = s.open_questions()
         if open_qs and s.state == "clarifying":
             text = text + "\n(" + self._answers_summary(s) + ")"
@@ -142,6 +151,13 @@ class Tamara:
                 store.save(s, db_path=self.db_path)
                 return []                                # wait for the remaining answers
             return self._run(s, "პასუხები:\n" + self._answers_summary(s), notify)
+        if kind == "man":
+            q = next((q for q in s.questions if q.id == rest), None)
+            if q is None:
+                return []
+            s.awaiting_answer = q.id
+            store.save(s, db_path=self.db_path)
+            return [Reply(f"✍️ ჩაწერეთ პასუხი: {q.text}")]
         if kind == "choose":
             b = next((b for b in s.baskets if b.id == rest), None)
             if b is None:
@@ -185,7 +201,7 @@ class Tamara:
                     out, reply = {"error": f"{type(e).__name__}: {e}"}, None
                 results.append((name, out))
                 if reply:
-                    replies.append(reply)
+                    replies.extend(reply if isinstance(reply, list) else [reply])
                     ended = True
             s.history.append(self.llm.tool_content(results))
             if ended:
@@ -232,7 +248,7 @@ class Tamara:
                 continue
             items.append(DraftItem(original_text=r.get("original_text", ""), search_term=r.get("search_term", ""),
                                    category=cat, qty=r.get("qty"), unit=r.get("unit"), variant=r.get("variant"),
-                                   brand=r.get("brand"),
+                                   brand=r.get("brand"), brand_matters=bool(r.get("brand_matters", False)),
                                    name_confirmed=bool(r.get("name_confirmed", True)),
                                    assumption_ka=r.get("assumption_ka", "") or ""))
         changed = [i.model_dump(exclude={"assumption_ka"}) for i in items] != \
@@ -279,9 +295,9 @@ class Tamara:
         if not questions:
             return {"error": "nothing to ask — all items are complete; call search_offers"}, None  # type: ignore
         for q in questions:                             # standard buttons
-            extra = [STANDARD] if q.field in ("qty", "unit") else \
+            extra = [MANUAL, STANDARD] if q.field in ("qty", "unit") else \
                 ["კი", "არა"] if q.field == "name" else [ANY, STANDARD]
-            q.options = [o for o in q.options if o not in extra][:3] + extra   # standard buttons always present
+            q.options = [o for o in q.options if o not in extra and o not in (ANY, STANDARD, MANUAL)][:3] + extra
             if q.field == "name":
                 rest = [o for o in q.options if o not in ("კი", "არა") and not o.startswith(("კი", "დიახ"))]
                 q.options = ["კი", "არა"] + rest[:1]
@@ -289,14 +305,17 @@ class Tamara:
         questions.sort(key=lambda q: (q.item_index, order.get(q.field, 9)))
         s.questions = questions
         s.state = "clarifying"
-        lines = [intro.strip() or "რომ ზუსტად ის ვიყიდო, რაც გჭირდებათ, რამდენიმე რამ დამიზუსტეთ 🙏"]
-        buttons: list[list[Button]] = []
-        for n, q in enumerate(questions, 1):
-            lines.append(f"{n}. {q.text}")
-            buttons.append([Button(f"{n}. {o}"[:40], f"ans:{q.id}:{k}") for k, o in enumerate(q.options)])
-        lines.append("\nშეგიძლიათ ღილაკებით უპასუხოთ ან უბრალოდ მომწეროთ.")
         s.log(f"❓ დაზუსტება: {len(questions)} კითხვა")
-        return {"asked": len(questions)}, Reply("\n".join(lines), buttons=buttons, kind="question")
+        intro_text = (intro.strip() or "რომ ზუსტად ის ვიყიდო, რაც გჭირდებათ, რამდენიმე რამ დამიზუსტეთ 🙏") + \
+            f"\n\n{len(questions)} მოკლე კითხვა მაქვს — თითოეულს ქვემოთ ღილაკით უპასუხეთ ან მომწერეთ."
+        replies = [Reply(intro_text, kind="question")]
+        for n, q in enumerate(questions, 1):
+            it = s.items[q.item_index]
+            head = "" if it.search_term.lower() in q.text.lower() else f"{it.search_term}: "
+            buttons = [Button(LABELS.get(o, o)[:40], f"man:{q.id}" if o == MANUAL else f"ans:{q.id}:{k}")
+                       for k, o in enumerate(q.options)]
+            replies.append(Reply(f"❓ {n}/{len(questions)} · {head}{q.text}", buttons=[buttons], kind="question"))
+        return {"asked": len(questions)}, replies
 
     def _search(self, s: Session, notify: Notify) -> dict:
         if not s.ready():                               # CODE GUARD: clarification before search
