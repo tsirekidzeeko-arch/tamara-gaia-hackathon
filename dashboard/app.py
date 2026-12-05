@@ -269,8 +269,9 @@ def answered(r: Reply, s: Session | None) -> str | None:
             if s and b.data.startswith(("ans:", "man:")):
                 qid = b.data.split(":")[1]
                 q = next((q for q in s.questions if q.id == qid), None)
-                if q is not None:
-                    return q.answer or ("✍️ ველოდები თქვენს პასუხს…" if s.awaiting_answer == qid else None)
+                if q is None:                            # questions of an earlier round: already answered
+                    return "პასუხი მიღებულია"
+                return q.answer or ("✍️ ველოდები თქვენს პასუხს…" if s.awaiting_answer == qid else None)
     return None
 
 
@@ -615,13 +616,17 @@ def page_settings() -> None:
 
         st.markdown("#### 💰 თანხის წესი")
         c1, c2 = st.columns([1, 2])
-        cap = c1.number_input("ამ თანხაზე მეტს დასტურის გარეშე არ იყიდის, ₾", 0.0, 1e6,
-                              float(raw.get("auto_buy_max_gel") or 0), 50.0, help="0 = გამორთულია")
+        cap_on = c1.toggle("თანხის ზღვარი ჩართულია", value=raw.get("auto_buy_max_gel") is not None,
+                           help="გამორთეთ, თუ კომპანიას თანხის შეზღუდვა არ სურს")
+        cap = c1.number_input("ამ თანხაზე მეტს დასტურის გარეშე არ იყიდის, ₾", 1.0, 1e6,
+                              float(raw.get("auto_buy_max_gel") or 500), 50.0, disabled=not cap_on)
         over = c2.multiselect("ზღვარს ზემოთ ადასტურებენ (არჩევის რიგითობით)", roles,
                               default=[r for r in (raw.get("over_limit_chain") or []) if r in roles],
                               format_func=lambda r: names.get(r, r))
         if over:
             c2.caption("რიგი: " + " → ".join(f"{i + 1}. {names[r]}" for i, r in enumerate(over)))
+        elif cap_on:
+            c2.warning("აირჩიეთ, ვინ ადასტურებს ზღვარს ზემოთ (თორემ მენეჯერს გაეგზავნება).")
 
         st.markdown("#### 🧭 კატეგორიების დასტურის ჯაჭვი")
         st.caption("თითო კატეგორიისთვის აირჩიეთ დამდასტურებლები იმ რიგით, რომლითაც უნდა დაადასტურონ "
@@ -658,7 +663,7 @@ def page_settings() -> None:
             raw["approvers"] = approvers
             raw["approval_chains"] = new_chains
             raw["auto_buy_limit_gel"] = new_auto
-            raw["auto_buy_max_gel"] = cap or None
+            raw["auto_buy_max_gel"] = cap if cap_on else None
             raw["over_limit_chain"] = over
             raw["limits"] = {k: v for k, v in {"max_per_purchase_gel": mpp, "max_per_day_gel": mpd,
                                                "max_purchases_per_day": mcount}.items() if v}
@@ -711,12 +716,11 @@ def page_settings() -> None:
     with tabs[4]:
         st.caption("შეცდომის სცენარები დემოსთვის — ერთჯერადია (მომდევნო შესყიდვაზე მოქმედებს).")
         modes = control.demo_modes()
-        d1 = st.toggle("❌ მომდევნო გადახდა უარყოფილი იყოს (ბარათი გაუქმებულია)", bool(modes.get("decline_next")))
-        d2 = st.toggle("🔄 მომდევნო შესყიდვამდე ფასი შეიცვალოს", bool(modes.get("price_change_next")))
-        if d1 != bool(modes.get("decline_next")):
-            control.set_demo_mode("decline_next", d1)
-        if d2 != bool(modes.get("price_change_next")):
-            control.set_demo_mode("price_change_next", d2)
+        for name, label in (("decline_next", "❌ მომდევნო გადახდა უარყოფილი იყოს (ბარათი გაუქმებულია)"),
+                            ("price_change_next", "🔄 მომდევნო შესყიდვამდე ფასი შეიცვალოს")):
+            st.session_state[f"dm-{name}"] = bool(modes.get(name))
+            st.toggle(label, key=f"dm-{name}",
+                      on_change=lambda n=name: control.set_demo_mode(n, bool(st.session_state[f"dm-{n}"])))
         st.caption(f"მიწოდების დადასტურების ვადა: {raw.get('delivery_confirm_timeout')} წამი (დემოსთვის მოკლე).")
 
 

@@ -448,17 +448,19 @@ def wait_more(pid: str, order_id: str, by: str, db_path: Path = DB_PATH) -> list
 def refund(pid: str, order_id: str, by: str, db_path: Path = DB_PATH) -> list[Reply]:
     p = load(pid, db_path)
     o = next((o for o in p.orders if o.id == order_id), None) if p else None
-    if not o or o.status not in ("AWAITING_DELIVERY", "PAID"):
-        return [Reply("ამ შეკვეთაზე თანხის დაბრუნება შეუძლებელია (უკვე დახურულია).")]
+    if not o or o.status not in ("AWAITING_DELIVERY", "PAID", "DELIVERED"):
+        return [Reply("ამ შეკვეთაზე თანხის დაბრუნება შეუძლებელია (უკვე დაბრუნებულია ან გადახდილი არ არის).")]
+    before = o.status                                    # DELIVERED -> refund after a return (e.g. defective item)
     o.status = "REFUND_REQUESTED"
     save(p, db_path)
-    r = payments.refund(o.id, o.amount, reason="delivery not confirmed", db_path=db_path)
+    r = payments.refund(o.id, o.amount, db_path=db_path,
+                        reason="returned after delivery" if before == "DELIVERED" else "delivery not confirmed")
     if r.get("ok"):
         o.status = "REFUNDED"
         if all(x.status in ("DELIVERED", "REFUNDED") for x in p.orders):
             p.status = "REFUNDED" if all(x.status == "REFUNDED" for x in p.orders) else "DELIVERED"
         save(p, db_path)
         return [Reply(f"💸 თანხა დაბრუნდა: {o.amount:.2f} ₾ ({o.supplier_name}, შეკვეთა {o.id}). სტატუსი: REFUNDED.")]
-    o.status = "AWAITING_DELIVERY"
+    o.status = before
     save(p, db_path)
     return [Reply(f"⚠️ თანხის დაბრუნება ვერ მოხერხდა: {r.get('message')}. ბუღალტერს შევატყობინე.")]

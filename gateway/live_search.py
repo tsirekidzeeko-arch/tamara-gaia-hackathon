@@ -199,6 +199,18 @@ def _find_prompt(query: str, qty: float, unit: str, domains: list[str] | None, e
 
 
 # ------------------------------------------------------------------ pipeline
+def verify_product_pages(products: list[Product], reader: PageReader | None = None) -> dict[str, tuple[bool, str]]:
+    """Open each product's OWN page: the price and the title must be on it. Returns id -> (ok, og:image)."""
+    urls = list(dict.fromkeys(p.url for p in products))
+    pages = dict(zip(urls, (reader or read_pages)(urls)))      # read_pages keeps the input order
+    out = {}
+    for p in products:
+        pg = pages.get(p.url)
+        ok = bool(pg and pg.ok and text_has_price(pg.text, p.price_gel) and title_on_page(p.title_ka, pg.text))
+        out[p.id] = (ok, (pg.og_image if pg else "") or "")
+    return out
+
+
 def _extract_verified(query: str, pages: list[PageData], extractor: Extractor,
                       allowed: Callable[[str], bool]) -> list[tuple[dict, PageData]]:
     """Run the extractor on each page and keep only items proven by the page itself."""
@@ -218,7 +230,12 @@ def _extract_verified(query: str, pages: list[PageData], extractor: Extractor,
             if not text_has_price(page.text, price) or not title_on_page(title, page.text):
                 continue  # not really on the page -> drop
             url = str(d.get("url") or "")
-            d["url"] = url if (url in hrefs and allowed(domain_of(url))) else page.url
+            if url in hrefs and allowed(domain_of(url)):
+                d["url"] = url
+            elif len(items) == 1:                      # a product page: the page itself is the product link
+                d["url"] = page.url
+            else:                                      # a list page without the item's own link -> not provable
+                continue
             d["price_gel"], d["title"] = price, title
             old = _price(d.get("old_price_gel"))      # discount only if the old price is on the page too
             d["old_price_gel"] = old if (old and old > price and text_has_price(page.text, old)) else None

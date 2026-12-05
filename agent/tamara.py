@@ -114,7 +114,7 @@ class Tamara:
                  search_fn: Callable[..., SearchResult] | None = None,
                  candidates_fn: Callable[..., list[dict]] | None = search_candidates,
                  variant_filter: Callable[[str, list[Product]], list[Product]] = _default_variant_filter,
-                 db_path=DB_PATH):
+                 db_path=DB_PATH, page_verifier: Callable | None = None):
         self.llm = llm or GeminiLLM()
         if search_fn is None and config.get("TAMARA_GATEWAY", "mcp") == "mcp":
             # default: talk to the Merchant Gateway over MCP (gateway/mcp_server.py), like any MCP agent
@@ -122,6 +122,10 @@ class Tamara:
             search_fn = mcp_client.search_offers
             if candidates_fn is search_candidates:
                 candidates_fn = mcp_client.search_candidates
+        if page_verifier is None and search_fn is None:  # production: open every finalist's own page
+            from gateway.live_search import verify_product_pages
+            page_verifier = verify_product_pages
+        self.page_verifier = page_verifier
         self.search_fn = search_fn or search_trusted
         self.candidates_fn = candidates_fn
         self.variant_filter = variant_filter
@@ -394,6 +398,29 @@ class Tamara:
         company = load_company(s.company_id)
         sups = {sp.id: sp for sp in get_suppliers(self.db_path)}
         s.baskets, s.missing_items = build_alternatives(self._item_requests(s), sups, company.small_difference_pct)
+        for _ in range(3 if self.page_verifier else 0):  # every recommended product: its own page must prove it
+            products = {p.id: p for ps in s.offers.values() for p in ps}
+            finalists = [products[l.product_id] for b in s.baskets for l in b.lines
+                         if l.product_id in products and not products[l.product_id].characteristics.get("page_verified")]
+            if not finalists:
+                break
+            try:
+                checks = self.page_verifier(finalists)
+            except Exception:
+                break
+            bad = {pid for pid, (ok, _) in checks.items() if not ok}
+            for p in finalists:
+                ok, img = checks.get(p.id, (True, ""))
+                if ok:
+                    p.characteristics["page_verified"] = True
+                    if img and not p.characteristics.get("image_url"):
+                        p.characteristics["image_url"] = img
+            s.log(f"🔗 პროდუქტის გვერდები შემოწმდა: {len(finalists) - len(bad)}/{len(finalists)} დადასტურდა")
+            if not bad:
+                break
+            for i in list(s.offers):
+                s.offers[i] = [p for p in s.offers[i] if p.id not in bad]
+            s.baskets, s.missing_items = build_alternatives(self._item_requests(s), sups, company.small_difference_pct)
         s.log(f"🧮 ოპტიმიზაცია: {len(s.baskets)} ვარიანტი")
         return {"alternatives": [{"rank": b.rank, "total_gel": b.total_gel, "shops": b.suppliers_count,
                                   "delivery_days": b.delivery_days, "note": b.note_ka} for b in s.baskets],
