@@ -1,0 +1,251 @@
+"""Deterministic basket optimizer (all numbers computed in code, never by the LLM).
+
+Input : for every requested item, the offers found (Products) and how many the user needs.
+Output: the 3 cheapest baskets INCLUDING delivery, sorted by total price.
+
+Rules (CLAUDE.md §1, §6.2):
+- different items may come from different shops; delivery fee is added once per shop,
+  free above the shop's free-delivery threshold;
+- if splitting across shops does not save money after delivery, fewer shops win
+  (ties broken by fewer shops, then faster delivery);
+- quarantined / out-of-stock offers are never used;
+- a slightly more expensive option (<= company small_difference_pct) that is single-shop
+  or faster is mentioned as a note on the recommendation.
+"""
+from __future__ import annotations
+
+import hashlib
+import itertools
+import json
+import math
+import re
+from dataclasses import dataclass, field
+from uuid import uuid4
+
+from shared.schemas import Basket, BasketDelivery, BasketLine, Product, Supplier
+
+MAX_OFFERS_PER_ITEM = 5        # cheapest N offers per item considered in combinations
+MAX_COMBINATIONS = 20_000
+MAX_OVERBUY = 1.5              # never buy more than 150% of what was asked (e.g. 6 kg pack for 2 kg)
+# selling units that are packs of smaller pieces
+PACK_UNITS = {"შეკვრა", "პაკეტი", "ყუთი", "კოლოფი", "ნაკრები", "pack", "box"}
+PIECE_UNITS = {"ცალი", "რულონი", "ფურცელი", "ბოთლი", "piece", "roll", "sheet"}
+
+
+@dataclass
+class ItemRequest:
+    name: str                 # what the employee asked for, e.g. "ტუალეტის ქაღალდი"
+    qty: float                # how many
+    unit: str                 # in which unit, e.g. "რულონი"
+    offers: list[Product] = field(default_factory=list)
+    buy_qty_override: dict[str, int] = field(default_factory=dict)  # product_id -> selling units
+
+
+@dataclass
+class Option:
+    """One way to fulfil one item: a product and how many selling units to buy."""
+    item: str
+    product: Product
+    buy_qty: int
+
+    @property
+    def line_total(self) -> float:
+        return round(self.product.price_gel * self.buy_qty, 2)
+
+
+def pack_size(p: Product) -> float:
+    """Pieces per selling unit, from pack_qty or the title (e.g. '1*48ც', '6*1კგ', 'x12')."""
+    try:
+        n = float(p.characteristics.get("pack_qty", "") or 0)
+        if n > 0:
+            return n
+    except ValueError:
+        pass
+    m = re.search(r"(\d+)\s*[*x×]\s*(\d+)", p.title_ka)
+    if m:
+        return float(m.group(2)) if m.group(1) == "1" else float(m.group(1))
+    return 1.0
+
+
+def units_to_buy(req_qty: float, req_unit: str, p: Product) -> int:
+    """How many selling units cover the requested quantity (always rounded up)."""
+    if req_unit in PACK_UNITS:  # "10 შეკვრა ქაღალდი" -> 10 packs, whatever is inside a pack
+        return max(1, math.ceil(req_qty))
+    size = pack_size(p)
+    if size > 1 and (req_unit in PIECE_UNITS or req_unit != p.unit) and p.unit not in PIECE_UNITS - {"ცალი"}:
+        # e.g. need 20 rolls, shop sells packs of 4 -> 5 packs; need 2 kg, shop sells 6*1kg -> 1 pack
+        if req_unit in PACK_UNITS and p.unit in PACK_UNITS:
+            return max(1, math.ceil(req_qty))
+        return max(1, math.ceil(req_qty / size))
+    return max(1, math.ceil(req_qty))
+
+
+def overbuy_ratio(item: ItemRequest, o: "Option") -> float:
+    """How much more than requested this option delivers (pieces/kg); 1.0 = exact."""
+    size = pack_size(o.product)
+    if size <= 1 or item.unit in PACK_UNITS:
+        return o.buy_qty / max(item.qty, 1e-9) if item.qty >= 1 else 1.0
+    return (o.buy_qty * size) / max(item.qty, 1e-9)
+
+
+def options_for(item: ItemRequest) -> list[Option]:
+    usable = [p for p in item.offers if p.in_stock and not p.quarantined]
+    opts = [Option(item.name, p, item.buy_qty_override.get(p.id) or units_to_buy(item.qty, item.unit, p))
+            for p in usable]
+    opts = [o for o in opts if o.product.id in item.buy_qty_override or overbuy_ratio(item, o) <= MAX_OVERBUY]
+    opts.sort(key=lambda o: o.line_total)
+    # keep the cheapest few, but make sure every shop's best offer can be combined
+    best_per_shop = {}
+    for o in opts:
+        best_per_shop.setdefault(o.product.supplier_id, o)
+    keep = opts[:MAX_OFFERS_PER_ITEM] + [o for o in best_per_shop.values() if o not in opts[:MAX_OFFERS_PER_ITEM]]
+    return keep
+
+
+@dataclass
+class _Eval:
+    combo: tuple[Option, ...]
+    total: float
+    subtotal_by_shop: dict[str, float]
+    fees: dict[str, float]
+    days: int
+
+
+def _evaluate(combo: tuple[Option, ...], suppliers: dict[str, Supplier]) -> _Eval:
+    sub: dict[str, float] = {}
+    for o in combo:
+        sub[o.product.supplier_id] = round(sub.get(o.product.supplier_id, 0) + o.line_total, 2)
+    fees = {sid: suppliers[sid].delivery_fee_for(s) for sid, s in sub.items()}
+    days = max(suppliers[sid].delivery_days for sid in sub)
+    return _Eval(combo, round(sum(sub.values()) + sum(fees.values()), 2), sub, fees, days)
+
+
+def basket_hash(lines: list[BasketLine], delivery: list[BasketDelivery], total: float) -> str:
+    canon = json.dumps({"lines": [l.model_dump() for l in lines], "delivery": [d.model_dump() for d in delivery],
+                        "total": total}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(canon.encode()).hexdigest()
+
+
+def _to_basket(ev: _Eval, rank: int, suppliers: dict[str, Supplier]) -> Basket:
+    lines = [BasketLine(item=o.item, product_id=o.product.id, supplier_id=o.product.supplier_id,
+                        qty=o.buy_qty, unit_price=o.product.price_gel, line_total=o.line_total,
+                        url=o.product.url) for o in ev.combo]
+    delivery = [BasketDelivery(supplier_id=sid, fee=ev.fees[sid], days=suppliers[sid].delivery_days)
+                for sid in sorted(ev.subtotal_by_shop)]
+    return Basket(id=f"B-{uuid4().hex[:10]}", rank=rank, lines=lines, delivery=delivery,
+                  suppliers_count=len(ev.subtotal_by_shop), delivery_days=ev.days, total_gel=ev.total,
+                  note_ka="", price_snapshot_hash=basket_hash(lines, delivery, ev.total))
+
+
+def build_alternatives(items: list[ItemRequest], suppliers: dict[str, Supplier],
+                       small_difference_pct: float = 5.0, n: int = 3) -> tuple[list[Basket], list[str]]:
+    """Return up to n cheapest distinct baskets (incl. delivery) and items with no offer."""
+    per_item = [(it, options_for(it)) for it in items]
+    missing = [it.name for it, opts in per_item if not opts]
+    per_item = [(it, opts) for it, opts in per_item if opts]
+    if not per_item:
+        return [], missing
+
+    # shrink option lists if the search space is too big
+    lists = [opts for _, opts in per_item]
+    while math.prod(len(l) for l in lists) > MAX_COMBINATIONS:
+        longest = max(range(len(lists)), key=lambda i: len(lists[i]))
+        lists[longest] = lists[longest][:-1]
+
+    evals = [_evaluate(c, suppliers) for c in itertools.product(*lists)]
+    # cheapest first; on (near) equal price fewer shops, then faster delivery win
+    evals.sort(key=lambda e: (e.total, len(e.subtotal_by_shop), e.days))
+
+    # Pick the cheapest basket, then the cheapest baskets with a DIFFERENT set of shops,
+    # so the 3 alternatives are real choices (not the same basket +0.49 ₾).
+    chosen: list[_Eval] = []
+    seen_sigs, seen_shops = set(), set()
+    for e in evals:
+        sig = tuple(sorted((o.item, o.product.id, o.buy_qty) for o in e.combo))
+        shops = frozenset(e.subtotal_by_shop)
+        if sig in seen_sigs or shops in seen_shops:
+            continue
+        seen_sigs.add(sig)
+        seen_shops.add(shops)
+        chosen.append(e)
+        if len(chosen) == n:
+            break
+    if len(chosen) < n:  # not enough different shop sets -> fill with next cheapest
+        for e in evals:
+            sig = tuple(sorted((o.item, o.product.id, o.buy_qty) for o in e.combo))
+            if sig not in seen_sigs:
+                seen_sigs.add(sig)
+                chosen.append(e)
+            if len(chosen) == n:
+                break
+        chosen.sort(key=lambda e: (e.total, len(e.subtotal_by_shop), e.days))
+
+    baskets = [_to_basket(e, i + 1, suppliers) for i, e in enumerate(chosen)]
+    _add_notes(baskets, evals, chosen[0], suppliers, small_difference_pct)
+    return baskets, missing
+
+
+def _add_notes(baskets: list[Basket], evals: list[_Eval], best: _Eval,
+               suppliers: dict[str, Supplier], pct: float) -> None:
+    limit = round(best.total * (1 + pct / 100), 2)
+    best_shops = len(best.subtotal_by_shop)
+    near = [e for e in evals if e.total <= limit and e is not best]
+    single = next((e for e in near if len(e.subtotal_by_shop) == 1 and best_shops > 1), None)
+    faster = next((e for e in near if e.days < best.days), None)
+
+    notes = [f"რეკომენდაცია: ყველაზე იაფი ვარიანტი — {best.total:.2f} ₾ მიტანის ჩათვლით, "
+             f"{best_shops} მაღაზია, მიტანა {best.days} დღეში."]
+    if single:
+        shop = suppliers[next(iter(single.subtotal_by_shop))].name
+        notes.append(f"შენიშვნა: სულ {single.total - best.total:.2f} ₾-ით ძვირად ({_pct(single, best)}%) "
+                     f"ყველაფერი ერთი მაღაზიიდან ({shop}) შეიძლება.")
+    if faster and faster is not single:
+        notes.append(f"შენიშვნა: {faster.total - best.total:.2f} ₾-ით ძვირად ({_pct(faster, best)}%) "
+                     f"მიტანა {faster.days} დღეში იქნება {best.days}-ის ნაცვლად.")
+    baskets[0].note_ka = " ".join(notes)
+    for b in baskets[1:]:
+        diff = round(b.total_gel - best.total, 2)
+        extra = []
+        if b.suppliers_count < best_shops:
+            extra.append(f"ნაკლები მაღაზია ({b.suppliers_count})")
+        if b.delivery_days < best.days:
+            extra.append(f"უფრო სწრაფი მიტანა ({b.delivery_days} დღე)")
+        b.note_ka = (f"#1-ზე {diff:.2f} ₾-ით ძვირი ({100 * diff / best.total:.1f}%)"
+                     + (": " + ", ".join(extra) if extra else "") + ".")
+
+
+def _pct(e: _Eval, best: _Eval) -> str:
+    return f"{100 * (e.total - best.total) / best.total:.1f}"
+
+
+# ------------------------------------------------------------------ analysis text
+def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
+                baskets: list[Basket], suppliers: dict[str, Supplier], missing: list[str]) -> str:
+    """Human-readable Georgian summary: where what was found, totals, 3 options."""
+    out = ["📊 ანალიზი"]
+    for it in items:
+        cov = coverage.get(it.name, {})
+        found = sum(v.startswith("✅") for v in cov.values())
+        opts = options_for(it)
+        if opts:
+            o = opts[0]
+            out.append(f"• {it.name} ({it.qty:g} {it.unit}): შემოწმდა {len(cov) or '?'} მაღაზია, "
+                       f"შეთავაზება {found or len({x.product.supplier_id for x in opts})}-ში; ყველაზე იაფი — "
+                       f"{suppliers[o.product.supplier_id].name}, {o.buy_qty} × {o.product.price_gel:.2f} ₾ "
+                       f"= {o.line_total:.2f} ₾")
+        else:
+            out.append(f"• {it.name}: სანდო მაღაზიებში ვერ მოიძებნა")
+    if missing:
+        out.append("⚠️ ვერ მოიძებნა: " + ", ".join(missing))
+    for b in baskets:
+        out.append(f"\n🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ "
+                   f"({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე)")
+        for l in b.lines:
+            out.append(f"   {l.item}: {suppliers[l.supplier_id].name} — {l.qty:g} × {l.unit_price:.2f} = "
+                       f"{l.line_total:.2f} ₾\n   {l.url}")
+        for d in b.delivery:
+            out.append(f"   მიტანა ({suppliers[d.supplier_id].name}): "
+                       + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾"))
+        if b.note_ka:
+            out.append("   " + b.note_ka)
+    return "\n".join(out)
