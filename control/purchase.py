@@ -26,7 +26,7 @@ from agent.session import Button, Reply
 from control.mandates import issue_cart_mandate, mandate_hash
 from gateway.catalog import get_suppliers, load_company
 from payments import invoice as invoices
-from payments import service as payments
+from payments import client as payments
 from shared import audit, config
 from shared.config import DATA_DIR, DB_PATH
 from shared.schemas import BLOCKED_KEYWORDS, CATEGORY_KA, Basket, CartMandate, Category, Product

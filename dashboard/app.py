@@ -473,6 +473,23 @@ def page_orders() -> None:
                         if c3.button("↩️ თანხის დაბრუნება", key=f"rf-{o.id}", width="stretch"):
                             control_action(f"refund:{p.id}:{o.id}", who())
                             st.rerun()
+                    if o.status not in ("CREATED", "PAYMENT_PENDING"):
+                        with st.popover("⚖️ დავის პაკეტი (ადამიანის განსახილველად)", width="stretch"):
+                            st.caption("თამარა შეაგროვებს ყველა მტკიცებულებას: შეკვეთა, ფოტოები, ბმულები, გადახდა, "
+                                       "მანდატი, Solana, დასტურები, თამარას ნაბიჯები და ჟურნალი.")
+                            reason = st.text_area("რა პრობლემაა?", key=f"dr-{o.id}",
+                                                  placeholder="მაგ.: მოვიდა 2 შეკვრა 3-ის ნაცვლად / დაზიანებული შეფუთვა")
+                            pics = st.file_uploader("ფოტოები", type=["jpg", "jpeg", "png"], accept_multiple_files=True,
+                                                    key=f"dp-{o.id}")
+                            if st.button("📦 პაკეტის შექმნა", key=f"db-{o.id}", type="primary"):
+                                from control import dispute
+                                d = dispute.build(p.id, o.id, reason, who(), [(f.name, f.getvalue()) for f in pics or []])
+                                st.session_state[f"dispute-{o.id}"] = d
+                            d = st.session_state.get(f"dispute-{o.id}")
+                            if d:
+                                st.success(f"✅ {d['id']} — {d['events']} ჟურნალის ჩანაწერი, SHA-256 {d['sha256'][:12]}…")
+                                st.download_button("⬇️ ჩამოტვირთვა", Path(d["path"]).read_bytes(),
+                                                   file_name=Path(d["path"]).name, mime="text/html", key=f"dd-{o.id}")
 
 
 # ================================================================== 4. history + Excel

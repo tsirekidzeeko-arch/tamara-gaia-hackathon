@@ -50,16 +50,17 @@ flowchart LR
   F -->|live read| S[(Trusted Georgian shops<br/>25 real websites)]
   A --> O
   A -->|chosen basket| C
-  subgraph CT[Control service — independent]
+  subgraph CT[Control service — independent, HTTP :8002]
     C[Policy & limits · category approval chains<br/>price revalidation · Ed25519 Cart Mandate]
     L[(Hash-chained audit log)]
     C --> L
   end
   C -->|approval buttons| T[Telegram approvers<br/>manager / finance / accountant]
   C -->|signed Cart Mandate| P
-  subgraph PS[Payment service]
+  subgraph PS[Payment service — HTTP :8004]
     P[verify mandate signature, hash, amount, shop<br/>idempotency · 1 retry · refunds]
   end
+  FL -->|signed server callback| P
   P -->|host-to-host /api/recurring| FL[Flitt sandbox — TBC<br/>real test merchant]
   P -.offline fallback.-> M[MOCK TBC Checkout]
   P --> I[rs.ge-style VAT invoice + waybill<br/>per shop · MOCK]
@@ -73,9 +74,10 @@ flowchart LR
 | Live search | `gateway/live_search.py`, `gateway/browser_check.py` | Gemini + Google Search grounding finds product pages on trusted domains. Playwright renders each page. The LLM extracts the price, and the price is accepted **only if it is literally present on the page** (anti-hallucination). Old prices are checked the same way for discounts. |
 | Firewall | `gateway/firewall.py` | All shop text is treated as untrusted. Deterministic rules catch Georgian/English instructions, hidden Unicode (Cf), base64 and abnormal prices. Borderline cases go to a light LLM classifier (cached). Quarantined products are never buyable and are audit-logged. |
 | Optimizer | `gateway/optimizer.py` | Deterministic. It produces the 3 cheapest baskets including delivery and free-delivery thresholds, and drops splits that do not save money. It does weight/volume-aware pack math (1 kg = 4×250 g), excludes suspicious per-kg prices, and breaks ties in favour of discounts. |
-| Control service | `control/purchase.py`, `control/mandates.py` | Applies policy: fraud categories, quarantine, untrusted shops, per-purchase/day/count limits. It runs sequential approval chains per category, checks the auto-buy limit, revalidates prices before payment, and signs the Ed25519 Cart Mandate. It also handles delivery timeout → "wait or refund?". |
-| Payment service | `payments/service.py`, `payments/flitt.py` | Pays **only** with a valid mandate (signature, expiry, basket hash, shop, amount). Payments are idempotent, with exactly one retry on a network error; a decline is final. Uses the Flitt sandbox, with a MOCK TBC fallback. |
+| Control service (HTTP, :8002) | `control/api.py`, `control/purchase.py`, `control/mandates.py` | Applies policy: fraud categories, quarantine, untrusted shops, per-purchase/day/count limits. It runs sequential approval chains per category, checks the auto-buy limit, revalidates prices before payment, and signs the Ed25519 Cart Mandate. It also handles delivery timeout → "wait or refund?". |
+| Payment service (HTTP, :8004) | `payments/api.py`, `payments/service.py`, `payments/flitt.py`, `payments/client.py` | A separate FastAPI service (`POST /payments`, `POST /refunds`, `GET /payments/{id}`, **`POST /callbacks/flitt`**). Pays **only** with a valid mandate (signature, expiry, basket hash, shop, amount). Payments are idempotent, with exactly one retry on a network error; a decline is final. Flitt's server-to-server **callbacks** arrive over a public tunnel and are accepted only with a valid Flitt signature (a forged callback gets HTTP 400 and is audit-logged). Uses the Flitt sandbox, with a MOCK TBC fallback. |
 | Documents | `payments/invoice.py` | One rs.ge-style VAT invoice and waybill per shop, issued to the buyer's ს/კ (MOCK). |
+| Dispute package (Direction 05) | `control/dispute.py` | One click on an order builds an evidence document **for human review**: the claim and buyer photos, lines with photos and exact links, payment, the signed mandate and Solana proof, approval decisions, Tamara's own steps (to judge the quality of the agent's work) and every audit event for the purchase. The chain is verified and the package's SHA-256 is logged. |
 | Audit + Solana | `shared/audit.py`, `control/solana_anchor.py` | Hash chain with `verify()` to detect tampering. Each Cart Mandate hash and the audit head are sent as a memo transaction on Solana Devnet. |
 | Telegram bot | `control/telegram_bot.py` | Requests, question cards, approval buttons, accountant alerts, delivery confirmation and refunds. Access is limited by an allow-list. |
 | Platform | `dashboard/app.py` (Streamlit, Georgian) | Pages for new requests (the same agent), approvals, orders (invoices, "მივიღე", refund), history with **Excel export**, settings (trusted shops + CSV import, candidates → trusted, approval chains, limits, company legal data, Flitt card), security, and audit (verify, Solana). |
@@ -136,14 +138,18 @@ flowchart LR
 | Firewall (rules + LLM classifier) | ✅ **Real**; the 2 injection products are **test fixtures** |
 | Ed25519 mandates, policy, approval chains, limits, audit chain | ✅ **Real** |
 | Telegram bot and approvals | ✅ **Real** |
-| Flitt (TBC) payments | ✅ **Real sandbox** (public test merchant, test card, no real money) once the company's test card is linked; otherwise **MOCK TBC** |
+| Flitt (TBC) payments: charge, decline, refund (reverse), status | ✅ **Real sandbox** (public test merchant, test card, no real money); the company test card is linked. **MOCK TBC** is the offline fallback |
+| Flitt server callbacks (`/callbacks/flitt`, signature-checked) | ✅ **Real**: received from Flitt over a Cloudflare tunnel |
+| Dispute package for human review | ✅ **Real** evidence collection; the dispute decision itself is human |
 | Solana Devnet anchoring | ✅ **Real Devnet** transactions (test SOL) |
 | Placing the order *inside each shop's own system* | 🟡 **Mock**: shops do not expose an order API yet (see Roadmap) |
 | rs.ge VAT invoice and waybill | 🟡 **Mock**: same fields, generated as HTML; in production they come from rs.ge |
 | Company legal data (ს/კ 400000000 …) | 🟡 **Placeholders** |
 
 ## 8. Error scenarios handled
-- Payment declined (a revoked card token is really rejected by Flitt, or by MOCK): the order is DECLINED, the accountant is notified, and the remaining shops are not charged.
+- Payment declined (an invalid card token is really rejected by Flitt, error 1007, or by MOCK): the order is DECLINED, the accountant is notified, and the remaining shops are not charged.
+- Forged payment callback: rejected (HTTP 400) because the Flitt signature does not match; audit-logged.
+- Payment service unreachable: FAILED with a Georgian message, no charge, one retry only.
 - Network error at the provider: exactly one retry with the same idempotency key, never a double charge.
 - Price or stock changed before payment: PRICE_CHANGED, no mandate, no payment, and a "🔄 re-search" button.
 - Prompt injection in product text: quarantined, excluded from alternatives, shown as 🛡️ in the analysis and on the security page.
@@ -185,6 +191,7 @@ See [`docs/demo.md`](docs/demo.md):
 4. Failures: payment declined, and price changed before payment.
 5. Delivery timeout → refund.
 6. Audit tampering detected.
+7. Dispute package for human review (📦 შეკვეთები → ⚖️ დავის პაკეტი).
 
 ## 12. Roadmap: "Can Tamara really buy from different shops?"
 Yes, once a shop is connected. Tamara has three layers:

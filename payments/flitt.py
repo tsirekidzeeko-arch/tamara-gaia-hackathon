@@ -81,11 +81,21 @@ def finish_card_onboarding() -> dict:
 
 
 # ------------------------------------------------------------------ operations
+PUBLIC_URL_FILE = DATA_DIR / "payments_public_url.txt"   # written by run.sh when a public tunnel is up
+
+
+def callback_url() -> str | None:
+    base = config.get("PAYMENTS_PUBLIC_URL") or (PUBLIC_URL_FILE.read_text().strip() if PUBLIC_URL_FILE.exists() else "")
+    return base.rstrip("/") + "/callbacks/flitt" if base else None
+
+
 def charge(order_id: str, amount_gel: float, desc: str, rectoken: str) -> dict:
     """Host-to-host payment with the saved card token. Returns Flitt's response."""
-    return _post("/api/recurring", {"order_id": order_id, "order_desc": desc[:1024],
-                                    "amount": int(round(amount_gel * 100)), "currency": "GEL",
-                                    "rectoken": rectoken})
+    req = {"order_id": order_id, "order_desc": desc[:1024], "amount": int(round(amount_gel * 100)),
+           "currency": "GEL", "rectoken": rectoken}
+    if callback_url():                                  # Flitt will also POST the final status to us
+        req["server_callback_url"] = callback_url()
+    return _post("/api/recurring", req)
 
 
 def status(order_id: str) -> dict:

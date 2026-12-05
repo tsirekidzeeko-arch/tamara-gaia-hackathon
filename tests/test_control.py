@@ -105,3 +105,28 @@ def test_payment_service_rejects_forged_or_mismatched_mandate(tmp_path):
                        db_path=db)["status"] == "REJECTED"
     assert service.pay("o3", "S9", 20, "h" * 64, m, "k3", "d", provider=MockTBCProvider(),
                        db_path=db)["status"] == "REJECTED"                   # shop not in mandate
+
+
+def test_control_and_payment_apis():
+    from fastapi.testclient import TestClient
+    from control.api import app as control_app
+    from payments.api import app as pay_app
+    c = TestClient(control_app)
+    assert c.get("/public-key").json()["alg"] == "Ed25519"
+    assert "approval_chains" in c.get("/company/demo/mandate").json()
+    assert "ok" in c.get("/audit/verify").json()
+    p = TestClient(pay_app)
+    assert p.post("/callbacks/flitt", json={"order_id": "x", "order_status": "approved",
+                                            "signature": "forged"}).status_code == 400
+
+
+def test_dispute_package_collects_evidence(env):
+    from control import dispute
+    cp, db = env
+    b, prods = basket(price=10)
+    p, _ = cp.start("s", "", "demo", "tester", b, prods, db_path=db)
+    o = cp.load(p.id, db).orders[0]
+    d = dispute.build(p.id, o.id, "დაზიანებული შეფუთვა", "tester", [("a.png", b"\x89PNG")], db_path=db)
+    doc = Path(d["path"]).read_text(encoding="utf-8")
+    assert o.id in doc and "დაზიანებული" in doc and "Cart Mandate" in doc and d["events"] >= 3
+    assert audit.events(db)[0]["action"] == "dispute.package_created"
