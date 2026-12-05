@@ -28,3 +28,29 @@ limits:
 small_difference_pct: 5
 # Seconds to wait for "მივიღე" (delivery confirmation) before asking "wait or refund?" (short for the demo).
 delivery_confirm_timeout: 120
+
+# Company details sent to every shop order (VAT invoice + waybill are issued to this ს/კ). Placeholders for the demo.
+legal:
+  legal_name: "შპს დემო კომპანია"
+  identification_code: "400000000"
+  legal_address: "თბილისი, საქართველო (დემო)"
+  vat_payer: true
+  delivery_address: "თბილისი, დემო ოფისი"
+  contact_person: "დემო თანამშრომელი"
+  phone: "+995 500 000 000"
+  email: "procurement@demo.ge"
+
+# Company standards: used when the employee presses "✨ შენ გადაწყვიტე სტანდარტით".
+defaults:
+  "A4 ქაღალდი": "80 გ/მ², 500-ფურცლიანი შეკვრა"
+  "ყავა": "დაფქული (თურქული), ვაკუუმ შეფუთვა, 1 კგ"
+  "ტუალეტის ქაღალდი": "2-ფენიანი, რულონი"
+  "ცოცხი": "აქანდაზით, გრძელი ტარით"
+  "ერთჯერადი ჭიქა": "ქაღალდის, 250 მლ"
+
+# Inside these amounts Tamara buys and pays by herself (only for categories with 0 approval steps).
+auto_buy_limit_gel:
+  hygiene: 300
+  household: 300
+  food: 300
+mandate_deadline_days: 7

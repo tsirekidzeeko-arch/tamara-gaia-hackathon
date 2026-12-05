@@ -59,10 +59,27 @@ class Limits(BaseModel):
     max_purchases_per_day: Optional[int] = None
 
 
+class CompanyLegal(BaseModel):
+    legal_name: str = ""
+    identification_code: str = ""   # ს/კ
+    legal_address: str = ""
+    vat_payer: bool = True
+    delivery_address: str = ""
+    contact_person: str = ""
+    phone: str = ""
+    email: str = ""
+
+
 class Company(BaseModel):
     id: str
     name: str
     categories_enabled: list[Category]
+    legal: CompanyLegal = Field(default_factory=CompanyLegal)
+    # company standards used by "✨ შენ გადაწყვიტე სტანდარტით": product term -> standard variant/qty
+    defaults: dict[str, str] = Field(default_factory=dict)
+    # Tamara pays without human approval up to this amount per category (only if the chain has 0 steps)
+    auto_buy_limit_gel: dict[Category, float] = Field(default_factory=dict)
+    mandate_deadline_days: int = 7
     approval_chains: dict[Category, list[ApprovalStep]] = Field(default_factory=dict)
     limits: Limits = Field(default_factory=Limits)
     small_difference_pct: float = 5.0
