@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 PAGE_TIMEOUT_MS = 20_000   # max time to open one page
 PRICE_WAIT_MS = 6_000      # max wait for a price to appear after load
-CONCURRENCY = 4
+CONCURRENCY = 6
 MAX_TEXT = 12_000
 MAX_LINKS = 200
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "

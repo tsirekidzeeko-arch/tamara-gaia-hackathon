@@ -31,8 +31,8 @@ PAGES = {
 }
 
 
-def finder_all(prompt):
-    return list(PAGES)
+def finder_all(prompt):  # a per-shop search only "sees" the shop named in the prompt
+    return [u for u in PAGES if domain_of(u).split(".")[0] in prompt]
 
 
 def reader(urls):
@@ -95,16 +95,20 @@ def test_fallback_to_db_products_when_nothing_found(db):
     assert res.stale and res.products and all("ცოცხი" in p.title_ka for p in res.products)
 
 
+def open_web(prompt):
+    return list(PAGES)
+
+
 def test_candidates_only_untrusted_and_notably_cheaper(db):
     found = search_candidates("A4 ქაღალდი", Category.office, best_trusted_price=8.0,
-                              finder=finder_all, reader=reader, extractor=extractor, db_path=db)
+                              finder=open_web, reader=reader, extractor=extractor, db_path=db)
     assert [(c["domain"], c["price_gel"]) for c in found] == [("random-shop.ge", 5.0)]
     assert list_candidates(db)[0]["saving_pct"] == pytest.approx(37.5, abs=0.1)
     absurd = search_candidates("A4 ქაღალდი", Category.office, best_trusted_price=50.0,
-                               finder=finder_all, reader=reader, extractor=extractor, db_path=db)
+                               finder=open_web, reader=reader, extractor=extractor, db_path=db)
     assert absurd == []  # 90% cheaper = too good to be true -> not suggested
     none = search_candidates("A4 ქაღალდი", Category.office, best_trusted_price=5.2,
-                             finder=finder_all, reader=reader, extractor=extractor, db_path=db)
+                             finder=open_web, reader=reader, extractor=extractor, db_path=db)
     assert none == []  # 3.8% cheaper only -> not worth suggesting
 
 
@@ -121,3 +125,19 @@ def test_same_product_on_url_variants_is_deduplicated(db):
     res = search_trusted("A4", Category.office, finder=lambda p: [a.url, b.url], reader=lambda u: [a, b],
                          extractor=lambda q, pg: [{"title": "ქაღალდი A4 X", "price_gel": 8.6}], db_path=db)
     assert len(res.products) == 1
+
+
+def test_every_category_shop_is_searched_separately_with_coverage(db):
+    prompts = []
+
+    def finder(prompt):
+        prompts.append(prompt)
+        return finder_all(prompt)
+
+    res = search_trusted("A4 ქაღალდი", Category.office, finder=finder, reader=reader, extractor=extractor, db_path=db)
+    # fixture office shops: Goodwill (S01) and Biblusi (S03) -> one search each, no other shops
+    assert len(prompts) == 2 and any("biblusi.ge" in p for p in prompts) and any("goodwill.ge" in p for p in prompts)
+    assert not any("zoommer" in p or "jysk" in p for p in prompts)
+    assert res.coverage == {"Biblusi": "✅ 2 შეთავაზება", "Goodwill": "⚠️ საიტი არ გაიხსნა"}
+    cached = search_trusted("A4 ქაღალდი", Category.office, finder=finder, db_path=db)
+    assert cached.coverage == res.coverage and len(prompts) == 2  # served from cache

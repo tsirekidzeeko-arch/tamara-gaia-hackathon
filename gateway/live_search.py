@@ -39,7 +39,9 @@ from shared.schemas import Category, Product, Supplier
 CACHE_TTL_S = 6 * 3600
 CANDIDATE_MIN_SAVING_PCT = 10.0
 CANDIDATE_MAX_SAVING_PCT = 70.0   # "too good to be true" -> suspicious, not suggested
-MAX_PAGES = 8
+MAX_PAGES = 8            # candidates (open web)
+PAGES_PER_SHOP = 3       # trusted search: pages read per shop
+SEARCH_CONCURRENCY = 8   # parallel per-shop searches
 
 EXTRA_SCHEMA = """
 CREATE TABLE IF NOT EXISTS search_cache (
@@ -65,6 +67,7 @@ class SearchResult:
     note_ka: str = ""
     errors: list[str] = field(default_factory=list)
     pages_read: int = 0
+    coverage: dict[str, str] = field(default_factory=dict)  # shop name -> what happened there
 
 
 # ------------------------------------------------------------------ helpers
@@ -253,10 +256,35 @@ def _local_match(products: list[Product], query: str) -> list[Product]:
     return [p for p in products if words and sum(w in p.title_ka.lower() for w in words) >= max(1, len(words) // 2)]
 
 
+def _cache_payload(raw: str) -> tuple[list[str], dict[str, str]]:
+    data = json.loads(raw)
+    if isinstance(data, list):  # old cache format
+        return data, {}
+    return data.get("ids", []), data.get("coverage", {})
+
+
+def _search_each_shop(query: str, qty: float, unit: str, by_domain: dict[str, Supplier],
+                      finder: Finder) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """One search per trusted shop, in parallel -> every shop of the category is checked."""
+    def one(dom: str) -> tuple[str, list[str] | None]:
+        try:
+            urls = finder(_find_prompt(query, qty, unit, [dom], None))
+            return dom, [u for u in urls if domain_of(u) == dom][:PAGES_PER_SHOP]
+        except Exception:
+            return dom, None
+
+    with ThreadPoolExecutor(max_workers=SEARCH_CONCURRENCY) as pool:
+        results = dict(pool.map(one, sorted(by_domain)))
+    errors = {d: "⚠️ ძებნის შეცდომა" for d, u in results.items() if u is None}
+    return {d: u for d, u in results.items() if u}, errors
+
+
 def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
                    finder: Finder | None = None, reader: PageReader | None = None,
                    extractor: Extractor | None = None,
                    db_path: Path = DB_PATH, use_cache: bool = True) -> SearchResult:
+    """Search EVERY trusted shop of this category (and only those), read real pages,
+    keep page-proven offers. `coverage` says what happened in each shop."""
     conn = _db(db_path)
     key = f"{category.value}|{query.strip().lower()}"
     sups = [s for s in get_suppliers(db_path) if category in s.categories]
@@ -265,20 +293,20 @@ def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "
     if use_cache:
         row = conn.execute("SELECT ts, product_ids FROM search_cache WHERE key=?", (key,)).fetchone()
         if row and time.time() - row[0] < CACHE_TTL_S:
-            prods = _load_products(conn, json.loads(row[1]))
+            ids, coverage = _cache_payload(row[1])
+            prods = _load_products(conn, ids)
             conn.close()
-            return SearchResult(prods, note_ka="ქეშიდან (ბოლო 6 საათის ძებნა)")
+            return SearchResult(prods, note_ka="ქეშიდან (ბოლო 6 საათის ძებნა)", coverage=coverage)
 
     errors: list[str] = []
     pages_read = 0
+    coverage: dict[str, str] = {}
     try:
         if not by_domain:
             raise RuntimeError("ამ კატეგორიაში სანდო მაღაზია არ არის")
-        urls = (finder or gemini_finder)(_find_prompt(query, qty, unit, sorted(by_domain), None))
-        urls = [u for u in urls if domain_of(u) in by_domain][:MAX_PAGES]
-        if not urls:
-            raise RuntimeError("სანდო მაღაზიებში გვერდი ვერ მოიძებნა")
-        pages = (reader or read_pages)(urls)
+        urls_by_dom, search_errors = _search_each_shop(query, qty, unit, by_domain, finder or gemini_finder)
+        all_urls = [u for d in sorted(urls_by_dom) for u in urls_by_dom[d]]
+        pages = (reader or read_pages)(all_urls) if all_urls else []
         pages_read = sum(p.ok for p in pages)
         found = _extract_verified(query, pages, extractor or gemini_extractor, lambda d: d in by_domain)
         products, seen = [], set()
@@ -288,26 +316,44 @@ def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "
             if p.id not in seen and sig not in seen:
                 seen.update({p.id, sig})
                 products.append(p)
+        # per-shop report (shown in the dashboard / by the agent)
+        for dom, sup in sorted(by_domain.items(), key=lambda x: x[1].name):
+            n = sum(p.supplier_id == sup.id for p in products)
+            shop_pages = [pg for pg in pages if domain_of(pg.url) == dom or pg.url in urls_by_dom.get(dom, [])]
+            if n:
+                coverage[sup.name] = f"✅ {n} შეთავაზება"
+            elif dom in search_errors:
+                coverage[sup.name] = search_errors[dom]
+            elif dom not in urls_by_dom:
+                coverage[sup.name] = "— ამ მაღაზიაში ვერ მოიძებნა"
+            elif not any(pg.ok for pg in shop_pages):
+                coverage[sup.name] = "⚠️ საიტი არ გაიხსნა"
+            else:
+                coverage[sup.name] = "— გვერდები წაიკითხა, შესაბამისი ფასი ვერ იპოვა"
         if not products:
             raise RuntimeError("გვერდებზე შესაბამისი პროდუქტი ფასით ვერ მოიძებნა")
         _save_products(conn, products)
         with conn:
             conn.execute("INSERT OR REPLACE INTO search_cache VALUES (?,?,?)",
-                         (key, time.time(), json.dumps([p.id for p in products])))
+                         (key, time.time(), json.dumps({"ids": [p.id for p in products], "coverage": coverage},
+                                                       ensure_ascii=False)))
         conn.close()
-        return SearchResult(products, note_ka=f"ცოცხალი ძებნა, {date.today().isoformat()}; "
-                                              f"ფასები წაკითხულია {pages_read} ნამდვილი გვერდიდან",
-                            pages_read=pages_read)
+        shops_with = sum(v.startswith("✅") for v in coverage.values())
+        return SearchResult(products, pages_read=pages_read, coverage=coverage,
+                            note_ka=f"ცოცხალი ძებნა, {date.today().isoformat()}: შემოწმდა {len(by_domain)} "
+                                    f"სანდო მაღაზია, შეთავაზება იპოვა {shops_with}-ში; "
+                                    f"ფასები წაკითხულია {pages_read} ნამდვილი გვერდიდან")
     except Exception as e:
         errors.append(str(e)[:200])
 
     # ---- fallback 1: last cached results, any age
     row = conn.execute("SELECT ts, product_ids FROM search_cache WHERE key=?", (key,)).fetchone()
     if row:
-        prods = _load_products(conn, json.loads(row[1]))
+        ids, old_cov = _cache_payload(row[1])
+        prods = _load_products(conn, ids)
         conn.close()
         when = datetime.fromtimestamp(row[0], UTC).strftime("%Y-%m-%d %H:%M")
-        return SearchResult(prods, stale=True, errors=errors, pages_read=pages_read,
+        return SearchResult(prods, stale=True, errors=errors, pages_read=pages_read, coverage=old_cov,
                             note_ka=f"ცოცხალი ძებნა ვერ მოხერხდა — ვიყენებ {when}-ის ფასებს")
     conn.close()
     # ---- fallback 2: products already in the DB for trusted shops
