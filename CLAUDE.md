@@ -57,20 +57,19 @@ Solana Track (extra prize): Solana must be a functional part of the agent flow, 
 3. Agent (Gemini function calling), Georgian, justification.
 4. **Open-search candidates (core product feature):** in parallel Tamara searches the open web (Gemini Google Search grounding); if a non-trusted shop is notably cheaper for a requested item, it is shown separately as a "candidate" ("this shop is not in your trusted list but is X% cheaper — add it?"). Candidates can never be bought from. Only after a company user confirms "add to trusted list" (dashboard or Telegram; audit-logged with who/when) does the shop become trusted and Tamara takes prices from it.
 5. Control service: signed mandates, category approval chains, optional limits, audit log.
-6. Payment service: Mock TBC Checkout (mirrors TBC docs): success/decline/refund/callback.
+6. Payment service: Flitt sandbox (TBC subsidiary, real test merchant) + Mock TBC fallback: success/decline/refund/callback.
 7. Telegram approval bot.
 8. Firewall.
 9. Streamlit dashboard (Georgian).
 10. rs.ge-style invoice (mock), delivery confirmation timeout, refund.
 11. Solana Devnet anchoring + explorer links.
 12. 5 demo scenarios + README + demo script.
-**P2 — if time:** real TBC sandbox provider (only if merchant credentials exist).
 **P2 — if time:** dispute package with evidence (photos, order details, messages) for human review (direction 05).
 **P3 — README only:** visual inspection, more banks, international B2B, bank transfers to partners.
 
 ## 4. Tech stack
 Python 3.11+ with `uv`; FastAPI + uvicorn; official `mcp` Python SDK (FastMCP); **Google Gen AI SDK (`google-genai`) with function calling**; SQLite; `cryptography` (Ed25519); `python-telegram-bot`; `solana` + `solders` (Devnet, memo program); Streamlit; `reportlab` or HTML for invoice; pytest.
-`.env`: `GEMINI_API_KEY`, `AGENT_MODEL`, `FIREWALL_MODEL` (check the current Gemini free-tier models and pick a strong one for the agent and a light one for the firewall; tell me which), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TBC_API_KEY`, `TBC_API_SECRET` (optional), `SOLANA_RPC_URL=https://api.devnet.solana.com`, `SOLANA_KEYPAIR_PATH`.
+`.env`: `GEMINI_API_KEY`, `AGENT_MODEL`, `FIREWALL_MODEL` (check the current Gemini free-tier models and pick a strong one for the agent and a light one for the firewall; tell me which), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `FLITT_MERCHANT_ID=1549901`, `FLITT_SECRET_KEY=test` (public test merchant), `TBC_API_KEY`, `TBC_API_SECRET` (TBC developer portal, optional), `SOLANA_RPC_URL=https://api.devnet.solana.com`, `SOLANA_KEYPAIR_PATH`.
 Gemini free tier has rate limits: keep LLM calls few, compute numbers in code, cache firewall verdicts per product, retry with backoff.
 One command starts everything: `./run.sh`. Tests: `./test.sh`.
 
@@ -116,8 +115,10 @@ Trusted list import: `data/suppliers.csv` from the team's Excel (columns in `doc
 - Telegram bot: sends each pending approval step to the approver's chat with item list, alternative, total, justification, ✅/❌ buttons; calls the same decide logic; notifies the accountant on failures. For the demo all roles can use one chat with role-labelled buttons.
 
 ### 6.4 Payment service (FastAPI)
-- Read the official TBC Checkout docs (developers.tbcbank.ge) and make `MockTBCProvider` mirror their request/response fields, statuses, callback and refund flow. Mark it clearly as a mock in code and README. Never invent endpoints for a real provider.
-- `POST /payments` (order, cart_mandate, idempotency_key): verify signature with control's public key, check amount/supplier/basket hash; then provider. `POST /callbacks/tbc`, `POST /refunds`, `GET /payments/{id}`. Demo modes: success, declined, timeout, delayed callback.
+- **Real sandbox provider = Flitt (TBC's subsidiary), advised by TBC Tech (Miro Khomeriki, DevEx Lead, email 4 Dec 2026).** Public test merchant: `merchant_id=1549901`, secret `test` (published in docs.flitt.com/api/testing — not a secret). Base `https://pay.flitt.com`, JSON `{"request": {...}}`, signature = sha1 of `secret|values sorted by key` (skip empty, skip `signature`). Verified working on 5 Dec 2026 (`/api/checkout/url` + `/api/status/order_id`).
+- **How the agent pays by itself (AP2 card-on-file):** one-time company onboarding — the company admin (a human) saves the corporate test card once on Flitt's hosted checkout (`required_rectoken=Y`, test card 4444555511116666). The `rectoken` is stored **only in the payment service** (the agent never sees card data or tokens). Afterwards Tamara pays **host-to-host** via `POST /api/recurring` (no redirect, no human click) — but the payment service executes it **only with a valid Ed25519-signed Cart Mandate**. Status via `/api/status/order_id` polling + `POST /callbacks/flitt` (`server_callback_url`, needs public URL; locally poll). Refund via `/api/reverse/order_id`. Statuses: created, processing, approved, declined, expired, reversed.
+- Decline / failure demo: declined test card token or provider error → DECLINED, accountant notified, max one retry. `MockTBCProvider` (mirrors developers.tbcbank.ge Checkout format) stays as offline fallback and for deterministic tests; README marks Flitt sandbox = real sandbox, mock = mock.
+- `POST /payments` (order, cart_mandate, idempotency_key): verify signature with control's public key, check amount/supplier/basket hash; then provider. `POST /callbacks/flitt`, `POST /refunds`, `GET /payments/{id}`. Demo modes: success, declined, timeout, delayed callback.
 - After PAID: generate an **rs.ge-style invoice (mock)** (fields in `docs/invoice_fields.md`; seller, buyer, ID numbers placeholders, items, VAT 18%, totals) as JSON + PDF/HTML.
 
 ### 6.5 Agent "Tamara" (Gemini function calling)
