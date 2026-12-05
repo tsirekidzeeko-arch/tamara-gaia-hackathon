@@ -30,6 +30,8 @@ class PageData:
     title: str = ""
     text: str = ""
     links: list[tuple[str, str]] = field(default_factory=list)  # (link text, absolute href)
+    og_image: str = ""                                           # page's main image (og:image)
+    images: list[tuple[str, str]] = field(default_factory=list)  # (alt text, absolute src)
 
 
 def price_patterns(price: float) -> list[re.Pattern]:
@@ -78,14 +80,27 @@ async def _read_one(context, url: str, sem: asyncio.Semaphore) -> PageData:
                 """() => Array.from(document.querySelectorAll('a[href]'))
                      .map(a => [(a.innerText || a.title || '').trim().slice(0, 150), a.href])
                      .filter(x => x[0] && x[1].startsWith('http'))""")
+            og = await page.evaluate(
+                """() => { const m = document.querySelector('meta[property="og:image"], meta[name="og:image"]');
+                           return m ? new URL(m.content, location.href).href : ''; }""")
+            imgs = await page.evaluate(
+                """() => Array.from(document.images)
+                     .map(i => [(i.alt || '').trim().slice(0, 150), i.currentSrc || i.src || i.dataset.src || ''])
+                     .filter(x => x[1].startsWith('http') && !/logo|icon|sprite|banner|placeholder/i.test(x[1]))""")
             seen, uniq = set(), []
             for t, h in links:
                 if h not in seen:
                     seen.add(h)
                     uniq.append((t, h))
             ok = bool(status and 200 <= status < 300 and text.strip())
+            img_seen, img_uniq = set(), []
+            for a, s in imgs:
+                if s not in img_seen:
+                    img_seen.add(s)
+                    img_uniq.append((a, s))
             return PageData(url=page.url, ok=ok, status=status, title=await page.title(),
-                            text=text[:MAX_TEXT], links=uniq[:MAX_LINKS])
+                            text=text[:MAX_TEXT], links=uniq[:MAX_LINKS], og_image=og or "",
+                            images=img_uniq[:60])
         except Exception:
             return PageData(url=url, ok=False)
         finally:

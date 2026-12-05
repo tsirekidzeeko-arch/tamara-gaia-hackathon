@@ -141,3 +141,16 @@ def test_every_category_shop_is_searched_separately_with_coverage(db):
     assert res.coverage == {"Biblusi": "✅ 2 შეთავაზება", "Goodwill": "⚠️ საიტი არ გაიხსნა"}
     cached = search_trusted("A4 ქაღალდი", Category.office, finder=finder, db_path=db)
     assert cached.coverage == res.coverage and len(prompts) == 2  # served from cache
+
+
+def test_photo_only_if_really_on_page(db):
+    page = PageData(url="https://biblusi.ge/cat", ok=True, status=200, text="ქაღალდი A4 X 8.60 ₾ ქაღალდი A4 Y 9.10 ₾",
+                    links=[("ქაღალდი A4 X", "https://biblusi.ge/p/x"), ("ქაღალდი A4 Y", "https://biblusi.ge/p/y")],
+                    og_image="https://biblusi.ge/og.jpg", images=[("ქაღალდი A4 X", "https://biblusi.ge/img/x.jpg")])
+    ext = lambda q, pg: [
+        {"title": "ქაღალდი A4 X", "price_gel": 8.6, "url": "https://biblusi.ge/p/x", "image_url": "https://biblusi.ge/img/x.jpg"},
+        {"title": "ქაღალდი A4 Y", "price_gel": 9.1, "url": "https://biblusi.ge/p/y", "image_url": "https://evil.example/y.jpg"}]
+    res = search_trusted("A4", Category.office, finder=lambda p: [page.url] if "biblusi" in p else [],
+                         reader=lambda u: [page], extractor=ext, db_path=db)
+    imgs = {p.title_ka: p.characteristics.get("image_url") for p in res.products}
+    assert imgs == {"ქაღალდი A4 X": "https://biblusi.ge/img/x.jpg", "ქაღალდი A4 Y": None}
