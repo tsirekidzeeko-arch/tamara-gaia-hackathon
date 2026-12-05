@@ -1,19 +1,39 @@
-"""Real-browser price check: open the product page like a human (headless Chromium),
-wait until the page has rendered its price, and look for the expected price in the
-visible text. Used when the quick HTML check fails (shops that load prices via JS).
+"""Real browser (headless Chromium via Playwright).
+
+- read_pages(urls): open pages like a human, wait for JS-rendered prices, return the
+  visible text + links of each page (Tamara reads prices herself from real pages).
+- check_prices_in_browser(items): re-open product pages and confirm the expected price
+  is still shown (used for re-validation before payment).
 """
 from __future__ import annotations
 
 import asyncio
 import re
+from dataclasses import dataclass, field
 
-PAGE_TIMEOUT_MS = 15_000   # max time to open one page
-PRICE_WAIT_MS = 6_000      # max time to wait for the price to appear after load
+PAGE_TIMEOUT_MS = 20_000   # max time to open one page
+PRICE_WAIT_MS = 6_000      # max wait for a price to appear after load
 CONCURRENCY = 4
+MAX_TEXT = 12_000
+MAX_LINKS = 200
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/130.0 Safari/537.36 TamaraBot")
+
+ANY_PRICE = re.compile(r"\d+\s*[.,]\s*\d{2}\s*(₾|ლ|GEL)|(₾|GEL)\s*\d+")
+
+
+@dataclass
+class PageData:
+    url: str                 # final URL after redirects
+    ok: bool                 # HTTP 2xx and some text
+    status: int | None = None
+    title: str = ""
+    text: str = ""
+    links: list[tuple[str, str]] = field(default_factory=list)  # (link text, absolute href)
 
 
 def price_patterns(price: float) -> list[re.Pattern]:
-    """Match 8.60 / 8,60 / 8.6 / '8\n60' (split spans) — and 8 for whole numbers."""
+    """Match 8.60 / 8,60 / 8.6 / '8\\n60' (split spans) — and 8 ₾ for whole numbers."""
     whole, cents = f"{price:.2f}".split(".")
     pats = [rf"(?<![\d.,]){whole}\s*[.,]\s*{cents}(?!\d)",
             rf"(?<![\d.,]){whole}\s*\n\s*{cents}(?!\d)"]
@@ -28,20 +48,80 @@ def text_has_price(text: str, price: float) -> bool:
     return any(p.search(text or "") for p in price_patterns(price))
 
 
+async def _new_context(pw):
+    browser = await pw.chromium.launch(headless=True)
+    context = await browser.new_context(user_agent=UA, locale="ka-GE")
+    await context.route("**/*", lambda r: r.abort()
+                        if r.request.resource_type in {"image", "media", "font"} else r.continue_())
+    return browser, context
+
+
+async def _wait_for(page, predicate, wait_ms: int) -> str:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + wait_ms / 1000
+    text = ""
+    while True:
+        text = await page.evaluate("document.body ? document.body.innerText : ''")
+        if predicate(text) or loop.time() > deadline:
+            return text
+        await asyncio.sleep(0.5)
+
+
+async def _read_one(context, url: str, sem: asyncio.Semaphore) -> PageData:
+    async with sem:
+        page = await context.new_page()
+        try:
+            resp = await page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_MS)
+            status = resp.status if resp else None
+            text = await _wait_for(page, lambda t: bool(ANY_PRICE.search(t or "")), PRICE_WAIT_MS)
+            links = await page.evaluate(
+                """() => Array.from(document.querySelectorAll('a[href]'))
+                     .map(a => [(a.innerText || a.title || '').trim().slice(0, 150), a.href])
+                     .filter(x => x[0] && x[1].startsWith('http'))""")
+            seen, uniq = set(), []
+            for t, h in links:
+                if h not in seen:
+                    seen.add(h)
+                    uniq.append((t, h))
+            ok = bool(status and 200 <= status < 300 and text.strip())
+            return PageData(url=page.url, ok=ok, status=status, title=await page.title(),
+                            text=text[:MAX_TEXT], links=uniq[:MAX_LINKS])
+        except Exception:
+            return PageData(url=url, ok=False)
+        finally:
+            await page.close()
+
+
+async def _read_all(urls: list[str]) -> list[PageData]:
+    from playwright.async_api import async_playwright
+    async with async_playwright() as pw:
+        browser, context = await _new_context(pw)
+        sem = asyncio.Semaphore(CONCURRENCY)
+        try:
+            return await asyncio.gather(*[_read_one(context, u, sem) for u in urls])
+        finally:
+            await browser.close()
+
+
+def read_pages(urls: list[str]) -> list[PageData]:
+    """Open pages in a real browser and return their visible text and links. Never raises."""
+    if not urls:
+        return []
+    try:
+        return asyncio.run(_read_all(urls))
+    except Exception:
+        return [PageData(url=u, ok=False) for u in urls]
+
+
 async def _check_one(context, url: str, price: float, sem: asyncio.Semaphore) -> bool:
     async with sem:
         page = await context.new_page()
         try:
-            await page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_MS)
-            # poll the visible text until the price shows up (or give up)
-            deadline = asyncio.get_running_loop().time() + PRICE_WAIT_MS / 1000
-            while True:
-                text = await page.evaluate("document.body ? document.body.innerText : ''")
-                if text_has_price(text, price):
-                    return True
-                if asyncio.get_running_loop().time() > deadline:
-                    return False
-                await asyncio.sleep(0.5)
+            resp = await page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_MS)
+            if resp and resp.status >= 400:
+                return False
+            text = await _wait_for(page, lambda t: text_has_price(t, price), PRICE_WAIT_MS)
+            return text_has_price(text, price)
         except Exception:
             return False
         finally:
@@ -50,16 +130,8 @@ async def _check_one(context, url: str, price: float, sem: asyncio.Semaphore) ->
 
 async def _check_all(items: list[tuple[str, float]]) -> list[bool]:
     from playwright.async_api import async_playwright
-
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
-        context = await browser.new_context(
-            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
-                       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36 TamaraBot",
-            locale="ka-GE")
-        # skip heavy resources: faster, less load on shop sites
-        await context.route("**/*", lambda r: r.abort()
-                            if r.request.resource_type in {"image", "media", "font"} else r.continue_())
+        browser, context = await _new_context(pw)
         sem = asyncio.Semaphore(CONCURRENCY)
         try:
             return await asyncio.gather(*[_check_one(context, u, p, sem) for u, p in items])
@@ -68,7 +140,7 @@ async def _check_all(items: list[tuple[str, float]]) -> list[bool]:
 
 
 def check_prices_in_browser(items: list[tuple[str, float]]) -> list[bool]:
-    """items = [(url, expected_price)] -> [found?]. Never raises."""
+    """items = [(url, expected_price)] -> [still shown?]. Never raises."""
     if not items:
         return []
     try:
