@@ -20,6 +20,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Cont
 from agent import session as store
 from agent.session import Reply, Session
 from agent.tamara import Tamara
+from control import purchase as control
 from shared import audit, config
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
@@ -73,12 +74,13 @@ class Bot:
         sid = self.active.get(chat)
         s = None if new or not sid else store.load(sid)
         if s is None or s.state == "chosen":
-            s = Session(channel="telegram", requester=name)
+            s = Session(channel="telegram", requester=name, chat=chat)
             self.active[chat] = s.id
         return s
 
     # ------------------------------------------------------------ sending
     async def send(self, ctx: ContextTypes.DEFAULT_TYPE, chat: str, reply: Reply) -> None:
+        chat = reply.to or chat
         if reply.photos:
             media = [InputMediaPhoto(url, caption=cap[:1000]) for url, cap in reply.photos[:10]]
             try:
@@ -95,6 +97,12 @@ class Bot:
             last = i == len(parts) - 1
             await ctx.bot.send_message(chat, part, reply_markup=keyboard(reply) if last else None,
                                        disable_web_page_preview=True)
+        if reply.document:
+            try:
+                with open(reply.document, "rb") as f:
+                    await ctx.bot.send_document(chat, f, caption="📄 ანგარიშ-ფაქტურა + ზედნადები (rs.ge ფორმატი, MOCK)")
+            except Exception as e:
+                log.warning("document failed: %s", e)
 
     def notifier(self, ctx, chat: str, loop: asyncio.AbstractEventLoop):
         def notify(r: Reply) -> None:                   # called from the worker thread
@@ -176,6 +184,29 @@ class Bot:
                 await q.edit_message_text(f"{q.message.text}\n{mark}", reply_markup=None)
             except Exception:
                 pass
+        kind, _, rest = q.data.partition(":")
+        if kind in ("appr", "dlv", "wait", "refund"):     # control-service actions (not the agent)
+            who = update.effective_user.full_name if update.effective_user else "user"
+            try:
+                await q.edit_message_reply_markup(reply_markup=None)
+            except Exception:
+                pass
+            parts = rest.split(":")
+            if kind == "appr":
+                fn, args = control.decide, (parts[0], int(parts[1]), parts[2] == "y", who, "telegram")
+            elif kind == "dlv":
+                fn, args = control.confirm_delivery, (parts[0], parts[1], who)
+            elif kind == "wait":
+                fn, args = control.wait_more, (parts[0], parts[1], who)
+            else:
+                fn, args = control.refund, (parts[0], parts[1], who)
+            async with self.locks[chat]:
+                if kind == "appr":
+                    await self.work(ctx, chat, fn, *args)
+                else:
+                    for r in await asyncio.to_thread(fn, *args):
+                        await self.send(ctx, chat, r)
+            return
         async with self.locks[chat]:
             sid = self.active.get(chat)
             s = store.load(sid) if sid else None
@@ -195,6 +226,20 @@ def main() -> None:
     app.add_handler(CommandHandler("new", bot.on_new))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, bot.on_text))
     app.add_handler(CallbackQueryHandler(bot.on_button))
+    async def watch_deliveries(app_: Application) -> None:
+        async def loop() -> None:
+            while True:
+                await asyncio.sleep(15)
+                try:
+                    for r in await asyncio.to_thread(control.overdue):
+                        target = r.to or config.get("TELEGRAM_CHAT_ID")
+                        if target:
+                            await app_.bot.send_message(target, r.text, reply_markup=keyboard(r))
+                except Exception:
+                    log.exception("overdue check failed")
+        app_.create_task(loop())
+
+    app.post_init = watch_deliveries
     print("✅ თამარა Telegram-ში ჩართულია (@tamara_gaia1_bot). გაჩერება: Ctrl+C")
     app.run_polling(drop_pending_updates=True)
 

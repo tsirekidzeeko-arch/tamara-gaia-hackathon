@@ -73,6 +73,9 @@ class Session(BaseModel):
     company_id: str = "demo"
     channel: str = "dashboard"         # telegram | dashboard
     requester: str = "თანამშრომელი"
+    chat: str = ""                     # channel address (Telegram chat id) for later notifications
+    purchase_id: str | None = None
+    fresh_search: bool = False         # bypass the 6h cache (after a price change)
     state: str = "new"                 # new | clarifying | searching | presented | chosen
     items: list[DraftItem] = Field(default_factory=list)
     questions: list[Question] = Field(default_factory=list)
@@ -109,6 +112,8 @@ class Reply:
     buttons: list[list[Button]] = field(default_factory=list)
     photos: list[tuple[str, str]] = field(default_factory=list)   # (image url, caption)
     kind: str = "message"                                          # message | progress | question | alternatives
+    to: str | None = None                                          # another chat (approver/accountant); None = same chat
+    document: str | None = None                                    # local file to attach (invoice)
 
 
 # ------------------------------------------------------------------ storage

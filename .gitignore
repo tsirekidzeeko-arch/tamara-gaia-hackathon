@@ -18,3 +18,6 @@ logs/
 
 # macOS
 .DS_Store
+data/invoices/
+data/payment_vault.json
+data/demo_modes.json

@@ -79,7 +79,20 @@ def test_search_is_blocked_until_clarified_and_questions_cover_every_gap(db):
     assert all(r.kind == "question" for r in replies) and all(r.buttons for r in replies[1:])
 
 
-def test_buttons_collected_then_one_llm_turn_then_search_and_present(db):
+@pytest.fixture()
+def offline_control(monkeypatch):
+    """No browser, no Solana, MOCK payments — the control logic itself is what we test."""
+    import control.purchase as cp
+    import control.solana_anchor as sa
+    import payments.flitt as fl
+    monkeypatch.setattr(cp, "revalidate", lambda p: [])
+    monkeypatch.setattr(sa, "anchor", lambda memo: "SIG123")
+    monkeypatch.setattr(fl, "vault", lambda: {})          # no saved card -> MockTBCProvider
+    monkeypatch.setattr(cp, "DEMO_MODES", Path("/nonexistent/demo.json"))
+    return cp
+
+
+def test_buttons_collected_then_one_llm_turn_then_search_and_present(db, offline_control):
     llm = FakeLLM([
         [("set_items", {"items": [BROOM_NO_QTY]})],
         [("ask_clarification", {"intro_ka": "", "questions": [
@@ -109,7 +122,10 @@ def test_buttons_collected_then_one_llm_turn_then_search_and_present(db):
     assert "https://shop/b1" in alt.text                                # exact product link
     assert alt.buttons[0][0].data.startswith("choose:")
     chosen = t.handle_button(s, alt.buttons[0][0].data)
-    assert s.state == "chosen" and "ვარიანტი #1" in chosen[0].text
+    assert s.state == "chosen" and s.purchase_id
+    texts = "\n".join(r.text for r in chosen)
+    assert "გადახდილია" in texts and "ანგარიშ-ფაქტურა" in texts and "https://shop/b1" in texts  # purchase links again
+    assert "explorer.solana.com/tx/SIG123" in texts
 
 
 def test_blocked_categories_and_step_limit(db):

@@ -3,13 +3,18 @@ name = "tamara"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=51.0.1",
+    "fastapi>=0.165.2",
     "google-genai>=3.7.0",
     "httpx>=0.29.0",
+    "openpyxl>=3.1.5",
     "playwright>=1.65.3",
     "pydantic>=2.14.4",
     "python-telegram-bot>=21",
     "pyyaml>=6.0.4",
     "solders>=0.29.0",
+    "streamlit>=1.68.0",
+    "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]

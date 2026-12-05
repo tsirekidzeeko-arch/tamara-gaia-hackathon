@@ -160,12 +160,19 @@ class Tamara:
             return [Reply(f"✍️ ჩაწერეთ პასუხი: {q.text}")]
         if kind == "choose":
             b = next((b for b in s.baskets if b.id == rest), None)
-            if b is None:
+            if b is None or s.state == "chosen":
                 return [Reply("ეს ვარიანტი აღარ არის აქტუალური — გთხოვთ, ხელახლა მომწეროთ 🙏")]
             s.chosen_basket_id, s.state = b.id, "chosen"
-            s.log(f"არჩეულია ვარიანტი #{b.rank} ({b.total_gel:.2f} ₾)")
+            s.log(f"არჩეულია ვარიანტი #{b.rank} ({b.total_gel:.2f} ₾) → კონტროლის სერვისი")
+            products = {p.id: p for ps in s.offers.values() for p in ps}
+            notify(Reply(f"✅ არჩეულია ვარიანტი #{b.rank} — {b.total_gel:.2f} ₾. ვამოწმებ ლიმიტებს და "
+                         f"დასტურის წესებს…", kind="progress"))
+            from control import purchase as control
+            pur, replies = control.start(s.id, s.chat, s.company_id, s.requester, b, products, notify, self.db_path)
+            s.purchase_id = pur.id
+            s.log(f"🧾 შესყიდვა {pur.id}: {pur.status}")
             store.save(s, db_path=self.db_path)
-            return [Reply(f"✅ არჩეულია ვარიანტი #{b.rank} — {b.total_gel:.2f} ₾. ვამოწმებ ლიმიტებს და დასტურის წესებს…")]
+            return replies
         if kind == "addcand":
             try:
                 sup = add_trusted_from_candidate(rest, approved_by=s.requester, db_path=self.db_path)
@@ -178,8 +185,9 @@ class Tamara:
                           f"მოვძებნო, რომ ამ მაღაზიის ფასიც შევადარო?",
                           buttons=[[Button("🔄 ხელახლა ძებნა", "research"), Button("არა, მადლობა", "noop")]])]
         if kind == "research":
-            return self._run(s, "კომპანიამ სანდო სიაში ახალი მაღაზია დაამატა. გაიმეორე ძებნა (search_offers), "
-                                "შემდეგ build_alternatives და present_alternatives.", notify)
+            s.state, s.baskets, s.fresh_search = "searching", [], True
+            return self._run(s, "მონაცემები შეიცვალა (ფასი შეიცვალა ან სანდო სიაში მაღაზია დაემატა). გაიმეორე ძებნა "
+                                "(search_offers), შემდეგ build_alternatives და present_alternatives.", notify)
         return []
 
     # -------------------------------------------------------------- agent loop
@@ -332,7 +340,8 @@ class Tamara:
 
         def one(i: int):
             it = s.items[i]
-            res = self.search_fn(it.query, it.category, it.qty or 1, it.unit or "ცალი", db_path=self.db_path)
+            extra = {"use_cache": False} if s.fresh_search else {}
+            res = self.search_fn(it.query, it.category, it.qty or 1, it.unit or "ცალი", db_path=self.db_path, **extra)
             offers = [p for p in res.products if not p.quarantined]
             want = "; ".join(x for x in (it.variant if it.variant != ANY else "",
                                          f"ბრენდი: {it.brand}" if it.brand and it.brand != ANY else "") if x)
@@ -361,6 +370,7 @@ class Tamara:
             with ThreadPoolExecutor(max_workers=4) as pool:
                 for i, c in pool.map(cand, range(len(s.items))):
                     s.candidates[i] = c or []
+        s.fresh_search = False
         s.log(f"✅ ძებნა დასრულდა: {sum(len(v) for v in s.offers.values())} შეთავაზება")
         return {"results": summary}
 
