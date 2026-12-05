@@ -771,6 +771,18 @@ wheels = [
 ]
 
 [[package]]
+name = "python-telegram-bot"
+version = "22.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "httpx" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/35/2f/52ad8a19b75a6b5c9525abce9e3d9c57dfe21c29a4723ba2aeeb2c611a9d/python_telegram_bot-22.1.tar.gz", hash = "sha256:b6c7fc1f3635cef6aff0c431827407cafde183e7e1992060edeacc2bf08d23d8", size = 459976, upload-time = "2025-05-15T20:21:23.976Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/7b/b06663b3563299e15dac0b3a2044830db35c676753caeb45ae0acbf029a9/python_telegram_bot-22.1-py3-none-any.whl", hash = "sha256:71afd091fde9037ac44728c2768eb958682140dcc350900a191da0e9cef319d3", size = 702289, upload-time = "2025-05-15T20:21:21.12Z" },
+]
+
+[[package]]
 name = "pyyaml"
 version = "6.0.4"
 source = { registry = "https://pypi.org/simple" }
@@ -885,6 +897,7 @@ dependencies = [
     { name = "httpx" },
     { name = "playwright" },
     { name = "pydantic" },
+    { name = "python-telegram-bot" },
     { name = "pyyaml" },
     { name = "solders" },
 ]
@@ -900,6 +913,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "playwright", specifier = ">=1.65.3" },
     { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "python-telegram-bot", specifier = ">=21" },
     { name = "pyyaml", specifier = ">=6.0.4" },
     { name = "solders", specifier = ">=0.29.0" },
 ]

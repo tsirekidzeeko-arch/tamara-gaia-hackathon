@@ -1,0 +1,202 @@
+"""Telegram channel for Tamara (@tamara_gaia1_bot).
+
+- Only allowed chats can talk to Tamara (TELEGRAM_CHAT_ID + TELEGRAM_ALLOWED_CHAT_IDS in .env);
+  anyone else gets their chat id so the admin can allow them. Protects the Gemini budget.
+- One active request (session) per chat; /new starts a fresh one.
+- Tamara's work (search ~2 min) runs in a worker thread; progress messages arrive immediately.
+- Buttons (clarification answers, choosing an alternative, adding a candidate) are inline keyboards.
+Run: uv run python -m control.telegram_bot
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections import defaultdict
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, Update
+from telegram.constants import ChatAction
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+
+from agent import session as store
+from agent.session import Reply, Session
+from agent.tamara import Tamara
+from shared import audit, config
+
+logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("tamara.telegram")
+
+MAX_TEXT = 3900
+WELCOME = ("გამარჯობა! მე ვარ თამარა 🙋‍♀️ — თქვენი კომპანიის შესყიდვების ასისტენტი.\n"
+           "მომწერეთ, რა გჭირდებათ, მაგალითად: „ქაღალდი, ყავა და ტუალეტის ქაღალდი“.\n"
+           "მოვძებნი ყველა სანდო მაღაზიაში, შევადარებ ფასებს მიტანის ჩათვლით და 3 ვარიანტს შემოგთავაზებთ.\n"
+           "ახალი მოთხოვნისთვის: /new")
+
+
+def allowed_chats() -> set[str]:
+    ids = {config.get("TELEGRAM_CHAT_ID") or ""}
+    ids |= {x.strip() for x in (config.get("TELEGRAM_ALLOWED_CHAT_IDS") or "").split(",")}
+    return {x for x in ids if x}
+
+
+def chunks(text: str, size: int = MAX_TEXT) -> list[str]:
+    """Split long text on line breaks (Telegram limit 4096)."""
+    out, cur = [], ""
+    for line in text.split("\n"):
+        while len(line) > size:
+            out.append(line[:size])
+            line = line[size:]
+        if len(cur) + len(line) + 1 > size:
+            out.append(cur)
+            cur = ""
+        cur = f"{cur}\n{line}" if cur else line
+    if cur:
+        out.append(cur)
+    return out or [""]
+
+
+def keyboard(reply: Reply) -> InlineKeyboardMarkup | None:
+    rows = []
+    for row in reply.buttons:
+        for i in range(0, len(row), 2):                 # max 2 buttons per row: readable on phones
+            rows.append([InlineKeyboardButton(b.label, callback_data=b.data[:64]) for b in row[i:i + 2]])
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
+class Bot:
+    def __init__(self, tamara: Tamara | None = None):
+        self.tamara = tamara or Tamara()
+        self.locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self.active: dict[str, str] = {}               # chat id -> session id
+
+    # ------------------------------------------------------------ sessions
+    def session_for(self, chat: str, name: str, new: bool = False) -> Session:
+        sid = self.active.get(chat)
+        s = None if new or not sid else store.load(sid)
+        if s is None or s.state == "chosen":
+            s = Session(channel="telegram", requester=name)
+            self.active[chat] = s.id
+        return s
+
+    # ------------------------------------------------------------ sending
+    async def send(self, ctx: ContextTypes.DEFAULT_TYPE, chat: str, reply: Reply) -> None:
+        if reply.photos:
+            media = [InputMediaPhoto(url, caption=cap[:1000]) for url, cap in reply.photos[:10]]
+            try:
+                await ctx.bot.send_media_group(chat, media)
+            except Exception as e:                      # a shop image that Telegram can't fetch
+                log.warning("photos failed: %s", e)
+                for url, cap in reply.photos[:10]:
+                    try:
+                        await ctx.bot.send_photo(chat, url, caption=cap[:1000])
+                    except Exception:
+                        pass
+        parts = chunks(reply.text)
+        for i, part in enumerate(parts):
+            last = i == len(parts) - 1
+            await ctx.bot.send_message(chat, part, reply_markup=keyboard(reply) if last else None,
+                                       disable_web_page_preview=True)
+
+    def notifier(self, ctx, chat: str, loop: asyncio.AbstractEventLoop):
+        def notify(r: Reply) -> None:                   # called from the worker thread
+            asyncio.run_coroutine_threadsafe(self.send(ctx, chat, r), loop).result(timeout=30)
+        return notify
+
+    async def keep_typing(self, ctx, chat: str, stop: asyncio.Event) -> None:
+        while not stop.is_set():
+            try:
+                await ctx.bot.send_chat_action(chat, ChatAction.TYPING)
+            except Exception:
+                pass
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=4.5)
+            except asyncio.TimeoutError:
+                pass
+
+    async def work(self, ctx, chat: str, fn, *args) -> None:
+        loop = asyncio.get_running_loop()
+        stop = asyncio.Event()
+        typing = asyncio.create_task(self.keep_typing(ctx, chat, stop))
+        try:
+            replies = await asyncio.to_thread(fn, *args, self.notifier(ctx, chat, loop))
+        except Exception as e:
+            log.exception("agent error")
+            audit.log("tamara", "agent.error", {"chat": chat, "error": f"{type(e).__name__}"})
+            replies = [Reply("ბოდიში, ტექნიკური შეფერხებაა 🙏 გთხოვთ, ცოტა ხანში სცადოთ ან /new დააჭიროთ.")]
+        finally:
+            stop.set()
+            await typing
+        for r in replies:
+            await self.send(ctx, chat, r)
+
+    # ------------------------------------------------------------ handlers
+    async def guard(self, update: Update, ctx) -> str | None:
+        chat = str(update.effective_chat.id)
+        if chat in allowed_chats():
+            return chat
+        await ctx.bot.send_message(chat, "გამარჯობა! ამ ბოტზე წვდომა მხოლოდ კომპანიის თანამშრომლებს აქვთ.\n"
+                                         f"თქვენი ნომერი (chat id): {chat}\nგადაუგზავნეთ ადმინისტრატორს, რომ დაგამატოთ 🙏")
+        return None
+
+    async def on_start(self, update: Update, ctx) -> None:
+        chat = await self.guard(update, ctx)
+        if chat:
+            self.active.pop(chat, None)
+            await ctx.bot.send_message(chat, WELCOME)
+
+    async def on_new(self, update: Update, ctx) -> None:
+        chat = await self.guard(update, ctx)
+        if chat:
+            self.active.pop(chat, None)
+            await ctx.bot.send_message(chat, "კარგი, ახალი მოთხოვნა 🙂 მომწერეთ, რა გჭირდებათ.")
+
+    async def on_text(self, update: Update, ctx) -> None:
+        chat = await self.guard(update, ctx)
+        if not chat:
+            return
+        name = update.effective_user.full_name if update.effective_user else "თანამშრომელი"
+        text = update.message.text or ""
+        async with self.locks[chat]:
+            s = self.session_for(chat, name)
+            await self.work(ctx, chat, self.tamara.handle_text, s, text)
+
+    async def on_button(self, update: Update, ctx) -> None:
+        q = update.callback_query
+        chat = str(q.message.chat.id)
+        if chat not in allowed_chats():
+            await q.answer("წვდომა არ გაქვთ")
+            return
+        await q.answer("✔︎")
+        if q.data == "noop":
+            return
+        if q.data.startswith("ans:"):                   # show the chosen answer on the button row
+            try:
+                label = next(b.text for row in q.message.reply_markup.inline_keyboard for b in row
+                             if b.callback_data == q.data)
+                await ctx.bot.send_message(chat, f"✔︎ {label}")
+            except Exception:
+                pass
+        async with self.locks[chat]:
+            sid = self.active.get(chat)
+            s = store.load(sid) if sid else None
+            if s is None:
+                await ctx.bot.send_message(chat, "ეს ღილაკი ძველ მოთხოვნას ეკუთვნის. მომწერეთ ახალი მოთხოვნა 🙏")
+                return
+            await self.work(ctx, chat, self.tamara.handle_button, s, q.data)
+
+
+def main() -> None:
+    token = config.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        raise SystemExit("TELEGRAM_BOT_TOKEN არ არის .env-ში")
+    bot = Bot()
+    app = Application.builder().token(token).concurrent_updates(True).build()
+    app.add_handler(CommandHandler("start", bot.on_start))
+    app.add_handler(CommandHandler("new", bot.on_new))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, bot.on_text))
+    app.add_handler(CallbackQueryHandler(bot.on_button))
+    print("✅ თამარა Telegram-ში ჩართულია (@tamara_gaia1_bot). გაჩერება: Ctrl+C")
+    app.run_polling(drop_pending_updates=True)
+
+
+if __name__ == "__main__":
+    main()
