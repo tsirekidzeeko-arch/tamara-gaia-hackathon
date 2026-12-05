@@ -149,4 +149,5 @@ Pages: (1) **პარამეტრები** — company setup: categories, 
 Bonus: tamper an audit row → verify shows the broken link; Solana anchor proves the original.
 
 ## 9. README must contain
+**MANDATORY (user request):** README Roadmap, the 2-min video and the presentation text MUST include `docs/pitch_notes.md` — "Can Tamara really buy from different shops?" (brain / safety / hands; partner API, invoice flow, RPA fallback; why sandbox; pilot roadmap; line for the jury).
 Problem, target user, Georgian context; platform/licensing model; architecture diagram (mermaid); technologies, models, protocols (Gemini function calling, MCP, AP2-style signed mandates, UCP-like catalog, TBC Checkout format, Telegram, rs.ge format, Solana Devnet); how the AI part works; trade-offs, error scenarios, scaling; Mac setup & run; **real vs mock table**; demo scenarios; roadmap; Solana Devnet transaction link.
