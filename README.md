@@ -155,7 +155,7 @@ Tamara supports the environmental principles of the UN Global Compact (principle
 | Firewall (rules + LLM classifier) | ✅ **Real**; the 2 injection products are **test fixtures** |
 | Ed25519 mandates, policy, approval chains, limits, audit chain | ✅ **Real** |
 | Telegram bot and approvals | ✅ **Real** |
-| Flitt (TBC) payments: charge, decline, refund (reverse), status | ✅ **Real sandbox** (public test merchant, test card, no real money); the company test card is linked. **MOCK TBC** is the offline fallback |
+| Flitt (TBC Group) payments: charge, decline, refund (reverse), status | ✅ **Real sandbox** of Flitt, a TBC Group company: public test merchant 1549901, **test card only** (Flitt's published test cards), no real money, no real card data, no production keys; the company test card is linked. **MOCK TBC** is the offline fallback |
 | Flitt server callbacks (`/callbacks/flitt`, signature-checked) | ✅ **Real**: received from Flitt over a Cloudflare tunnel |
 | Dispute package for human review | ✅ **Real** evidence collection; the dispute decision itself is human |
 | Solana Devnet anchoring | ✅ **Real Devnet** transactions (test SOL) |
@@ -175,6 +175,14 @@ Tamara supports the environmental principles of the UN Global Compact (principle
 - Gemini rate limit or error: retry with backoff, and a polite Georgian message on failure.
 - Delivery not confirmed in time: Tamara asks "wait or refund?" and refunds in the sandbox.
 - Tampered audit row: `verify` shows the broken link.
+
+### How live prices are collected respectfully
+- **Only on demand, only trusted shops.** Tamara reads shop pages only when an employee makes a request, and only on the company's trusted list. There is no crawler and no copy of whole catalogs.
+- **Search finds the pages, not us.** Gemini with Google Search grounding points to the relevant product pages, so Tamara does not walk through a shop's site.
+- **Small and slow by design.** At most 3 pages per shop per item, at most 6 pages open at once in total, a 20-second page timeout, and a short wait for JavaScript prices.
+- **Cache first.** Results are cached for 6 hours with a snapshot time, so repeated requests do not hit the shops again. Before showing alternatives, only the few recommended products' own pages are re-opened to prove price and name.
+- **Public pages only.** No logins, no CAPTCHA solving, no forms, no checkout on shop websites, and no personal data is read.
+- **Production path.** Shops connect through a partner API or product feed (see Roadmap), and page reading becomes a fallback.
 
 ## 9. Trade-offs and scaling
 - **Live reading instead of a price database:** prices are always current and provable, but a search takes about 1–2 minutes. Results are cached with a snapshot date, and shops are searched in parallel (concurrency 8).
