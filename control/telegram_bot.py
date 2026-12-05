@@ -37,6 +37,11 @@ WELCOME = ("გამარჯობა! მე ვარ თამარა �
 
 def allowed_chats() -> set[str]:
     ids = {config.get("TELEGRAM_CHAT_ID") or ""}
+    try:                                                # every configured approver may use the bot
+        from gateway.catalog import load_company
+        ids |= {a.telegram_chat_id or "" for a in load_company().approvers}
+    except Exception:
+        pass
     ids |= {x.strip() for x in (config.get("TELEGRAM_ALLOWED_CHAT_IDS") or "").split(",")}
     return {x for x in ids if x}
 
@@ -162,6 +167,31 @@ class Bot:
                 pass
             await ctx.bot.send_message(chat, WELCOME)
 
+    async def on_myid(self, update: Update, ctx) -> None:
+        chat = str(update.effective_chat.id)
+        await ctx.bot.send_message(chat, f"თქვენი Telegram chat id: {chat}\nგადაუგზავნეთ ადმინისტრატორს — "
+                                         f"პლატფორმაზე (⚙️ პარამეტრები → 🧭 დასტურის წესები) დაგამატებთ დამდასტურებლად.")
+
+    async def on_rules(self, update: Update, ctx) -> None:
+        chat = await self.guard(update, ctx)
+        if not chat:
+            return
+        from gateway.catalog import load_company
+        from shared.schemas import CATEGORY_KA
+        c = load_company()
+        lines = ["🧭 კომპანიის დასტურის წესები:"]
+        for cat in c.categories_enabled:
+            chain = c.chain_for(cat)
+            auto = c.auto_buy_limit_gel.get(cat)
+            lines.append(f"• {CATEGORY_KA[cat]}: " + (" → ".join(f"{i + 1}. {c.approver(s.role).name if c.approver(s.role) else s.approver_name}"
+                                                             for i, s in enumerate(chain)) if chain else
+                                                    (f"🤖 თამარა თვითონ ყიდულობს {auto:.0f} ₾-მდე" if auto else "დასტური სჭირდება")))
+        if c.auto_buy_max_gel:
+            over = " → ".join((c.approver(r).name if c.approver(r) else r) for r in c.over_limit_chain)
+            lines.append(f"\n💰 {c.auto_buy_max_gel:.0f} ₾-ზე მეტი → დასტური: {over}")
+        lines.append("\nწესებს ცვლის ადმინისტრატორი პლატფორმაზე.")
+        await ctx.bot.send_message(chat, "\n".join(lines))
+
     async def on_new(self, update: Update, ctx) -> None:
         chat = await self.guard(update, ctx)
         if chat:
@@ -204,6 +234,12 @@ class Bot:
                 pass
             parts = rest.split(":")
             if kind == "appr":
+                pur = control.load(parts[0])
+                step = pur.steps[int(parts[1])] if pur and int(parts[1]) < len(pur.steps) else None
+                if step and step.telegram_chat_id and step.telegram_chat_id != chat:
+                    await ctx.bot.send_message(chat, f"🔒 ეს დასტური ეკუთვნის: {step.approver_name}. "
+                                                     f"თქვენ ამ ნაბიჯის დადასტურება არ შეგიძლიათ.")
+                    return
                 fn, args = control.decide, (parts[0], int(parts[1]), parts[2] == "y", who, "telegram")
             elif kind == "dlv":
                 fn, args = control.confirm_delivery, (parts[0], parts[1], who)
@@ -235,6 +271,8 @@ def main() -> None:
     app = Application.builder().token(token).concurrent_updates(True).build()
     app.add_handler(CommandHandler("start", bot.on_start))
     app.add_handler(CommandHandler("new", bot.on_new))
+    app.add_handler(CommandHandler("myid", bot.on_myid))
+    app.add_handler(CommandHandler("rules", bot.on_rules))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, bot.on_text))
     app.add_handler(CallbackQueryHandler(bot.on_button))
     async def watch_deliveries(app_: Application) -> None:
@@ -253,7 +291,7 @@ def main() -> None:
             await app_.bot.set_my_description(
                 "👑 Tamara — Your AI Shopping Queen\nFind. Compare. Buy Smarter.\n\n"
                 "მომწერეთ, რა სჭირდება ოფისს — მოვძებნი სანდო ქართულ მაღაზიებში, შევადარებ ფასებს მიტანის ჩათვლით "
-                "და მანდატის ფარგლებში თვითონ ვიყიდი (sandbox).")
+                "და კომპანიის წესების მიხედვით თვითონ ვიყიდი (sandbox).")
         except Exception:
             log.warning("could not set bot description")
         app_.create_task(loop())

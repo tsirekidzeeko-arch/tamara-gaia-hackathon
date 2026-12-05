@@ -53,6 +53,13 @@ class ApprovalStep(BaseModel):
     telegram_chat_id: Optional[str] = None
 
 
+class Approver(BaseModel):
+    """A person/role who can approve purchases. Requests go to their Telegram chat."""
+    role: str                       # short id, e.g. accountant, procurement, director
+    name: str                       # shown on buttons: "ბუღალტერი"
+    telegram_chat_id: Optional[str] = None
+
+
 class Limits(BaseModel):
     max_per_purchase_gel: Optional[float] = None
     max_per_day_gel: Optional[float] = None
@@ -81,9 +88,17 @@ class Company(BaseModel):
     auto_buy_limit_gel: dict[Category, float] = Field(default_factory=dict)
     mandate_deadline_days: int = 7
     approval_chains: dict[Category, list[ApprovalStep]] = Field(default_factory=dict)
+    approvers: list[Approver] = Field(default_factory=list)
+    # above this total (any category) Tamara never buys without approval
+    auto_buy_max_gel: Optional[float] = None
+    # who approves when an amount limit is exceeded (in this order)
+    over_limit_chain: list[str] = Field(default_factory=lambda: ["manager"])
     limits: Limits = Field(default_factory=Limits)
     small_difference_pct: float = 5.0
     delivery_confirm_timeout: int = 120  # seconds in demo; would be hours in production
+
+    def approver(self, role: str) -> Approver | None:
+        return next((a for a in self.approvers if a.role == role), None)
 
     def chain_for(self, category: Category) -> list[ApprovalStep]:
         return sorted(self.approval_chains.get(category, []), key=lambda s: s.step)

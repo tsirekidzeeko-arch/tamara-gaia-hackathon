@@ -120,6 +120,13 @@ flowchart LR
 | Price changed before payment | No payment; the chain is broken; Tamara re-searches and asks again |
 | Payment declined | Stops; accountant notified; no endless retries |
 
+**Every company writes its own rules** (Platform → ⚙️ პარამეტრები → 🧭 დასტურის წესები):
+- **Approvers:** any number of people or roles (for example procurement, accountant, finance director, director), each with their own Telegram chat. A person gets their chat id from the bot with `/myid`.
+- **Chain per category:** any number of steps, in the order the company chooses. Some companies need only the accountant; others need procurement → accountant → director. The order is enforced, and only the assigned person can press their Telegram button.
+- **Amount rule:** "never buy above X ₾ without approval". Above X, the configured over-limit approvers are added in their order.
+- **Auto-buy limit per category, and hard limits** (per purchase, per day, purchases per day).
+- **Telegram:** `/rules` shows the current rules. Approval requests go to each approver's own chat.
+
 ## 6. Security and stability
 - **The agent never holds payment credentials.** The Flitt card token exists only in the payment service's vault (`data/payment_vault.json`, gitignored).
 - **Payment needs a valid Ed25519 Cart Mandate.** It must have the right basket hash, shop and amount, and must not be expired. A forged or edited mandate is rejected; there is a test for this.

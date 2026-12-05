@@ -130,3 +130,29 @@ def test_dispute_package_collects_evidence(env):
     doc = Path(d["path"]).read_text(encoding="utf-8")
     assert o.id in doc and "დაზიანებული" in doc and "Cart Mandate" in doc and d["events"] >= 3
     assert audit.events(db)[0]["action"] == "dispute.package_created"
+
+
+def test_custom_approval_sequence_and_amount_rule(env, monkeypatch):
+    """Company-defined chain: procurement -> accountant -> director, routed to each person's chat."""
+    cp, db = env
+    from gateway import catalog
+    from shared.schemas import Approver, ApprovalStep
+    c = catalog.load_company()
+    c.approvers = [Approver(role="procurement", name="შესყიდვები", telegram_chat_id="111"),
+                   Approver(role="accountant", name="ბუღალტერი", telegram_chat_id="222"),
+                   Approver(role="director", name="დირექტორი", telegram_chat_id="333")]
+    c.approval_chains[Category.household] = [ApprovalStep(step=1, role="procurement", approver_name="x"),
+                                             ApprovalStep(step=2, role="accountant", approver_name="y")]
+    c.auto_buy_max_gel, c.over_limit_chain = 100, ["director"]
+    monkeypatch.setattr(cp, "load_company", lambda cid="demo": c)
+    b, prods = basket(price=200)
+    p, replies = cp.start("s", "", "demo", "tester", b, prods, db_path=db)
+    assert [s.role for s in p.steps] == ["procurement", "accountant", "director"]
+    assert replies[-1].to == "111"
+    r = cp.decide(p.id, 0, True, "a", "telegram", db_path=db)
+    assert r[-1].to == "222"
+    assert cp.decide(p.id, 2, True, "c", "telegram", db_path=db)[0].text.startswith("ეს ნაბიჯი")   # order enforced
+    r = cp.decide(p.id, 1, True, "b", "telegram", db_path=db)
+    assert r[-1].to == "333"
+    cp.decide(p.id, 2, True, "c", "telegram", db_path=db)
+    assert cp.load(p.id, db).status == "PAID"

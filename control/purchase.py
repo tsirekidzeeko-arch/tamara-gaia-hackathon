@@ -38,6 +38,7 @@ class Step(BaseModel):
     step: int
     role: str
     approver_name: str
+    telegram_chat_id: str | None = None
     reason: str = ""
     status: str = "pending"          # pending | approved | rejected
     decided_by: str | None = None
@@ -192,24 +193,36 @@ def build_purchase(session_id: str, chat: str, company_id: str, requester: str, 
     if lim.max_purchases_per_day and count >= lim.max_purchases_per_day:
         problems.append(f"დღეში შესყიდვების რაოდენობის ლიმიტი ({lim.max_purchases_per_day}) ამოწურულია")
 
-    # approval chain = union of the chains of all categories in the basket (sequential, by step)
+    # approval chain: the company's own sequence. Category chains in their configured order (union, no
+    # duplicates), then — if an amount limit is exceeded — the "over limit" approvers, in their order.
     cats = sorted({ln.category for ls in lines_by_shop.values() for ln in ls}, key=lambda c: c.value)
     steps: dict[str, Step] = {}
+
+    def add(role: str, fallback_name: str, reason: str, chat: str | None = None) -> None:
+        a = company.approver(role)
+        if role in steps:
+            if reason not in steps[role].reason:
+                steps[role].reason += f"; {reason}"
+            return
+        steps[role] = Step(step=len(steps) + 1, role=role, approver_name=a.name if a else fallback_name,
+                           telegram_chat_id=(a.telegram_chat_id if a else None) or chat or None, reason=reason)
+
     for c in cats:
         for st in company.chain_for(c):
-            prev = steps.get(st.role)
-            reason = f"კატეგორია „{CATEGORY_KA[c]}“"
-            if prev:
-                prev.reason += f", „{CATEGORY_KA[c]}“"
-            else:
-                steps[st.role] = Step(step=st.step, role=st.role, approver_name=st.approver_name, reason=reason)
+            add(st.role, st.approver_name, f"კატეგორია „{CATEGORY_KA[c]}“", st.telegram_chat_id)
     auto_limits = [company.auto_buy_limit_gel.get(c) for c in cats]
     auto_limit = min((x for x in auto_limits if x is not None), default=None)
-    if not steps and (auto_limit is None or basket.total_gel > auto_limit or None in auto_limits):
-        steps["manager"] = Step(step=1, role="manager", approver_name="მენეჯერი",
-                                reason=(f"თანხა {basket.total_gel:.2f} ₾ აღემატება ავტომატური შესყიდვის ლიმიტს "
-                                        f"({auto_limit:.0f} ₾)" if auto_limit is not None
-                                        else "ამ კატეგორიაზე ავტომატური შესყიდვის ლიმიტი არ არის დაწესებული"))
+    over = None
+    if company.auto_buy_max_gel is not None and basket.total_gel > company.auto_buy_max_gel:
+        over = (f"თანხა {basket.total_gel:.2f} ₾ აღემატება ზღვარს — {company.auto_buy_max_gel:.0f} ₾-ზე მეტს "
+                f"დასტურის გარეშე არ ვყიდულობ")
+    elif not steps and auto_limit is not None and basket.total_gel > auto_limit and None not in auto_limits:
+        over = f"თანხა {basket.total_gel:.2f} ₾ აღემატება ავტომატური შესყიდვის ლიმიტს ({auto_limit:.0f} ₾)"
+    elif not steps and (auto_limit is None or None in auto_limits):
+        over = "ამ კატეგორიაზე ავტომატური შესყიდვის ლიმიტი არ არის დაწესებული"
+    if over:
+        for role in (company.over_limit_chain or ["manager"]):
+            add(role, "მენეჯერი" if role == "manager" else role, over)
     orders = []
     for d in basket.delivery:
         ls = lines_by_shop.get(d.supplier_id, [])
@@ -219,7 +232,7 @@ def build_purchase(session_id: str, chat: str, company_id: str, requester: str, 
                                 lines=ls, subtotal=sub, delivery_fee=d.fee, delivery_days=d.days,
                                 amount=round(sub + d.fee, 2)))
     p = Purchase(session_id=session_id, chat=chat, company_id=company_id, requester=requester, basket=basket,
-                 steps=sorted(steps.values(), key=lambda s: s.step), orders=orders, auto=not steps)
+                 steps=list(steps.values()), orders=orders, auto=not steps)
     return p, problems
 
 
@@ -238,7 +251,7 @@ def _approval_request(p: Purchase, st: Step) -> Reply:
     text = (f"🔐 დასამტკიცებელია ({st.approver_name}) · ნაბიჯი {idx + 1}/{len(p.steps)}\n"
             f"მიზეზი: {st.reason}\nმომთხოვნი: {p.requester}\n\n{_basket_text(p)}\n\n"
             f"ჯაჭვი: {chain}\n{p.basket.note_ka}")
-    return Reply(text, kind="approval", to=_approver_chat(), buttons=[[
+    return Reply(text, kind="approval", to=st.telegram_chat_id or _approver_chat(), buttons=[[
         Button(f"✅ ვამტკიცებ ({st.approver_name})"[:40], f"appr:{p.id}:{idx}:y"),
         Button("❌ უარი", f"appr:{p.id}:{idx}:n")]])
 

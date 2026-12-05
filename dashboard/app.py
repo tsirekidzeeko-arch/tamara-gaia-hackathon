@@ -337,7 +337,7 @@ def new_session() -> Session:
 
 
 def page_request() -> None:
-    hero("💬 ახალი მოთხოვნა <span class='crown'>👑</span>", "მომწერეთ, რა სჭირდება ოფისს — თამარა იპოვის, შეადარებს და მანდატის ფარგლებში თვითონ იყიდის.")
+    hero("💬 ახალი მოთხოვნა <span class='crown'>👑</span>", "მომწერეთ, რა სჭირდება ოფისს — თამარა იპოვის, შეადარებს და თვითონ იყიდის — საჭიროებისას დასტურს ითხოვს.")
     c1, c2 = st.columns([2, 5])
     if c1.button("🆕 ახალი მოთხოვნა", width="stretch") or "sid" not in st.session_state:
         new_session()
@@ -350,7 +350,7 @@ def page_request() -> None:
                     'ფასდაკლებებს პირველ რიგში.</div>', unsafe_allow_html=True)
         f2.markdown('<div class="feature">⚖️ <b>შეადარებს</b><br>3 ყველაზე იაფი ვარიანტი მიტანის ჩათვლით — '
                     'ფოტოებით, ბმულებით, დასაბუთებით.</div>', unsafe_allow_html=True)
-        f3.markdown('<div class="feature">🛡️ <b>უსაფრთხოდ იყიდის</b><br>მანდატის ფარგლებში თვითონ იხდის, '
+        f3.markdown('<div class="feature">🛡️ <b>უსაფრთხოდ იყიდის</b><br>კომპანიის წესების მიხედვით თვითონ იხდის, '
                     'საჭიროებისას დასტურს ითხოვს.</div>', unsafe_allow_html=True)
 
     @st.fragment(run_every="2s")
@@ -437,7 +437,7 @@ def page_orders() -> None:
     for p in ps:
         head = f"{p.id} · {p.created_at:%d.%m %H:%M} · {p.total:.2f} ₾ · {STATUS_KA.get(p.status, p.status)}"
         with st.expander(head, expanded=p is ps[0]):
-            st.markdown(badge(p.status) + (" · 🤖 თამარამ თვითონ გადაიხადა (მანდატის ფარგლებში)" if p.auto else ""),
+            st.markdown(badge(p.status) + (" · 🤖 თამარამ თვითონ გადაიხადა (დასტური არ სჭირდებოდა)" if p.auto else ""),
                         unsafe_allow_html=True)
             if p.steps:
                 st.caption("დასტურები: " + " → ".join(
@@ -561,7 +561,7 @@ def save_company(data: dict) -> None:
 
 def page_settings() -> None:
     hero("⚙️ პარამეტრები", "სანდო მაღაზიები, დასტურის წესები, ლიმიტები და კომპანიის მონაცემები.")
-    tabs = st.tabs(["🏪 სანდო მაღაზიები", "🧭 დასტურები და ლიმიტები", "🏢 კომპანია", "💳 გადახდა", "🧪 დემო"])
+    tabs = st.tabs(["🏪 სანდო მაღაზიები", "🧭 დასტურის წესები", "🏢 კომპანია", "💳 გადახდა", "🧪 დემო"])
     raw = yaml.safe_load((DATA_DIR / "companies" / "demo.yaml").read_text(encoding="utf-8"))
 
     with tabs[0]:
@@ -600,24 +600,52 @@ def page_settings() -> None:
                 st.error("❌ ფაილში შეცდომებია, არაფერი შეცვლილა:\n" + str(e))
 
     with tabs[1]:
-        st.caption("ყოველ კატეგორიას აქვს დასტურის ნაბიჯები. 0 ნაბიჯი + ავტო-ლიმიტის ფარგლებში → თამარა თვითონ "
-                   "ყიდულობს და იხდის. ლიმიტს გადაცდა → ჩერდება და ადამიანს ეკითხება.")
-        chains = raw.get("approval_chains", {})
-        auto = raw.get("auto_buy_limit_gel", {})
+        st.markdown("#### 👥 დამდასტურებლები")
+        st.caption("ვინ შეიძლება დაადასტუროს შესყიდვა. დაამატეთ რამდენიც გინდათ. Telegram chat id — ადამიანი ბოტს "
+                   "უგზავნის /myid-ს და ნომერს გიგზავნით; ცარიელი = კომპანიის საერთო ჩატი.")
+        apdf = pd.DataFrame(raw.get("approvers") or [], columns=["role", "name", "telegram_chat_id"]).fillna("")
+        apdf = st.data_editor(apdf.rename(columns={"role": "კოდი (ლათინურად)", "name": "თანამდებობა / სახელი",
+                                                   "telegram_chat_id": "Telegram chat id"}),
+                              num_rows="dynamic", hide_index=True, width="stretch", key="approvers-ed")
+        approvers = [{"role": str(r.iloc[0]).strip(), "name": str(r.iloc[1]).strip(),
+                      "telegram_chat_id": str(r.iloc[2]).strip()} for _, r in apdf.iterrows()
+                     if str(r.iloc[0]).strip() and str(r.iloc[1]).strip()]
+        names = {x["role"]: x["name"] for x in approvers}
+        roles = list(names)
+
+        st.markdown("#### 💰 თანხის წესი")
+        c1, c2 = st.columns([1, 2])
+        cap = c1.number_input("ამ თანხაზე მეტს დასტურის გარეშე არ იყიდის, ₾", 0.0, 1e6,
+                              float(raw.get("auto_buy_max_gel") or 0), 50.0, help="0 = გამორთულია")
+        over = c2.multiselect("ზღვარს ზემოთ ადასტურებენ (არჩევის რიგითობით)", roles,
+                              default=[r for r in (raw.get("over_limit_chain") or []) if r in roles],
+                              format_func=lambda r: names.get(r, r))
+        if over:
+            c2.caption("რიგი: " + " → ".join(f"{i + 1}. {names[r]}" for i, r in enumerate(over)))
+
+        st.markdown("#### 🧭 კატეგორიების დასტურის ჯაჭვი")
+        st.caption("თითო კატეგორიისთვის აირჩიეთ დამდასტურებლები იმ რიგით, რომლითაც უნდა დაადასტურონ "
+                   "(1 → 2 → 3 …). ცარიელი ჯაჭვი + ავტო-ლიმიტი = თამარა თვითონ ყიდულობს ამ თანხამდე.")
+        chains, auto = raw.get("approval_chains", {}), raw.get("auto_buy_limit_gel", {}) or {}
         new_chains, new_auto = {}, {}
-        roles = {"office_manager": "ოფის-მენეჯერი", "manager": "მენეჯერი", "finance": "ფინანსური დირექტორი"}
         for cat in Category:
-            c1, c2, c3 = st.columns([2, 4, 2])
-            c1.markdown(f"**{CATEGORY_KA[cat]}**")
-            cur = [s["role"] for s in chains.get(cat.value, [])]
-            sel = c2.multiselect("დამდასტურებლები (რიგით)", list(roles), default=cur, format_func=roles.get,
-                                 key=f"ch-{cat.value}", label_visibility="collapsed")
-            new_chains[cat.value] = [{"step": i + 1, "role": r, "approver_name": roles[r]} for i, r in enumerate(sel)]
-            val = c3.number_input("ავტო-ყიდვა ₾-მდე", 0.0, 100000.0, float(auto.get(cat.value, 0) or 0), 50.0,
-                                  key=f"au-{cat.value}", disabled=bool(sel))
-            if val and not sel:
-                new_auto[cat.value] = val
-        st.divider()
+            with st.container(border=True):
+                c1, c2, c3 = st.columns([2, 5, 2])
+                c1.markdown(f"**{CATEGORY_KA[cat]}**")
+                cur = [x["role"] for x in chains.get(cat.value, []) if x["role"] in roles]
+                sel = c2.multiselect("დამდასტურებლები (რიგით)", roles, default=cur, format_func=lambda r: names.get(r, r),
+                                     key=f"ch-{cat.value}", label_visibility="collapsed",
+                                     placeholder="დასტური არ სჭირდება")
+                c2.caption(" → ".join(f"{i + 1}. {names[r]}" for i, r in enumerate(sel)) or "🤖 ავტომატური შესყიდვა ლიმიტამდე")
+                new_chains[cat.value] = [{"step": i + 1, "role": r, "approver_name": names[r],
+                                          "telegram_chat_id": next((x["telegram_chat_id"] for x in approvers
+                                                                    if x["role"] == r), "")}
+                                         for i, r in enumerate(sel)]
+                val = c3.number_input("ავტო-ყიდვა ₾-მდე", 0.0, 100000.0, float(auto.get(cat.value, 0) or 0), 50.0,
+                                      key=f"au-{cat.value}", disabled=bool(sel))
+                if val and not sel:
+                    new_auto[cat.value] = val
+        st.markdown("#### 🚧 მკაცრი ლიმიტები (ამის გადაჭარბება დასტურითაც შეუძლებელია)")
         lim = raw.get("limits", {}) or {}
         l1, l2, l3, l4 = st.columns(4)
         mpp = l1.number_input("მაქს. ერთ შესყიდვაზე ₾", 0.0, 1e6, float(lim.get("max_per_purchase_gel") or 0), 100.0)
@@ -626,14 +654,18 @@ def page_settings() -> None:
         thr = l4.number_input("„მცირე სხვაობის“ ზღვარი %", 0.0, 50.0, float(raw.get("small_difference_pct", 5)))
         st.caption("0 = ლიმიტი გამორთულია. თაღლითობის კატეგორიები (სასაჩუქრე ბარათები, კრიპტო, გადარიცხვები, "
                    "აზარტი) ყოველთვის დაბლოკილია — ამის გამორთვა შეუძლებელია.")
-        if st.button("💾 შენახვა", type="primary"):
+        if st.button("💾 წესების შენახვა", type="primary"):
+            raw["approvers"] = approvers
             raw["approval_chains"] = new_chains
             raw["auto_buy_limit_gel"] = new_auto
+            raw["auto_buy_max_gel"] = cap or None
+            raw["over_limit_chain"] = over
             raw["limits"] = {k: v for k, v in {"max_per_purchase_gel": mpp, "max_per_day_gel": mpd,
                                                "max_purchases_per_day": mcount}.items() if v}
             raw["small_difference_pct"] = thr
             save_company(raw)
-            st.success("✅ შენახულია (ჟურნალში ჩაიწერა)")
+            st.success("✅ შენახულია (ჟურნალში ჩაიწერა). ახალი წესები მომდევნო შესყიდვიდან მოქმედებს — "
+                       "პლატფორმაზეც და Telegram-შიც.")
 
     with tabs[2]:
         lg = raw.get("legal", {})

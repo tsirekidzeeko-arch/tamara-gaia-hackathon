@@ -54,3 +54,17 @@ auto_buy_limit_gel:
   household: 300
   food: 300
 mandate_deadline_days: 7
+
+# People who approve purchases (any number). Requests go to each person's Telegram chat
+# (empty chat id = the company chat from .env). Order of approval = order in each chain.
+approvers:
+  - {role: office_manager, name: "ოფის-მენეჯერი", telegram_chat_id: ""}
+  - {role: manager, name: "მენეჯერი", telegram_chat_id: ""}
+  - {role: procurement, name: "შესყიდვების მენეჯერი", telegram_chat_id: ""}
+  - {role: accountant, name: "ბუღალტერი", telegram_chat_id: ""}
+  - {role: finance, name: "ფინანსური დირექტორი", telegram_chat_id: ""}
+  - {role: director, name: "დირექტორი", telegram_chat_id: ""}
+# Above this total Tamara never buys without approval (any category).
+auto_buy_max_gel: 500
+# Who approves when an amount limit is exceeded, in this order.
+over_limit_chain: [manager]
