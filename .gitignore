@@ -1,0 +1,20 @@
+# Secrets — never commit
+.env
+*.pem
+*keypair*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Data / runtime
+data/*.db
+*.db
+*.sqlite
+logs/
+
+# macOS
+.DS_Store
