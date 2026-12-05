@@ -10,6 +10,20 @@ GAIA National AI Hackathon 2026. Deadline: **Sunday 6 Dec, 15:00** (GitHub + 2-m
 - Never silently change the interfaces in section 6; if needed, explain why and update this file.
 - Time is very limited. Follow priorities in section 3. Working end to end first, polish last.
 
+## 0.1 OFFICIAL HACKATHON TASK — 100% COMPLIANCE (source: `~/Downloads/GAIA National AI Hackathon 2026 Task.pdf`)
+This section overrides everything below. Before every design decision, check it against this list. Never propose anything that breaks it.
+**Goal of the task:** AI agents stop at the payment step. Our system must let the agent **complete the purchase AND the payment by itself** (autonomously, within its mandate), with clear human control and limits, and protect it from manipulation and wrong payments.
+**Must use:** LLM with tool calling; agentic workflows; MCP; at least one agentic payment/commerce standard (AP2, UCP or ACP imitation); payments **only in Sandbox** (e.g. TBC Sandbox); open libraries/SDKs allowed.
+**Must NOT use:** ready-made agentic-commerce platforms/toolkits that solve the task; simple chatbots with pre-written scenarios (agent decides dynamically); real money, real card data, production API keys; anything built before the hackathon.
+**Explicitly not enough:** "a chatbot that only picks a product and sends a payment link". → The agent itself executes checkout + sandbox payment. Never design "human clicks the link and buys".
+**Directions we cover:** 01 Mandates & human control (task + limits: budget, categories, deadline; autonomous inside limits, stops and asks for confirmation when a limit is exceeded); 02 Agent firewall checking both agent actions and incoming data before payment; 03 Agent-ready Georgian merchant (MCP/UCP endpoint around Georgian shop catalogs enabling full purchase); 04 Georgian-speaking shopping agent (searches several shops, compares, justifies, pays); 05 Post-purchase refunds in Sandbox and/or dispute package with evidence (photos, order details, messages) for human review.
+**Challenges to answer explicitly (README + demo):** authority control (what categories/amounts, when to stop for a human); prompt-injection defence (hidden instructions in product descriptions); fragmentation (AP2/UCP/ACP are built for Stripe/Visa/Mastercard — we adapt them to Georgian bank infra: TBC Checkout, rs.ge); post-purchase (refund, disputes, checking quality of the agent's work).
+**Principles:** (1) agent, merchant, payment and control are clearly separated components; control works independently of the agent; README has architecture diagram + trade-offs, error scenarios, scaling. (2) clear business problem, target user, Georgian market, innovative. (3) agent plans steps dynamically, justifies choices, does not get confused in unexpected/error cases. (4) mandatory human-in-the-loop at exactly the right moment, manipulation attempts blocked, all actions in an audit log. (5) chosen standard used and justified; handle success, **declined payments, callbacks and refunds**. (6) demo shows standard AND failure scenario; docs separate real vs mock.
+**Demo must show:** full process on a real example; payment verification; at least one failure and how the system handles it. Flow: request → agent decision → sandbox payment → status.
+**Submission:** 2-minute video (problem, short demo, technologies) + public GitHub repo. README: technologies, AI models, protocols, system design; Setup & Run; how the AI solves the task; real vs mock. Optional presentation. Final: 10 min live talk + demo incl. Q&A.
+**Judging:** (1) real business problem, Georgian context, innovation; (2) system design & technical quality incl. modern agentic best practices; (3) security & stability. MVP doable in 2 days but not superficial.
+**Purchase/sign-in decision (follows from the above):** Tamara never registers or logs into shop websites with passwords. Her authority is the signed mandate (AP2-style). Purchases go through our Agent-ready Merchant Gateway (MCP + UCP-like checkout, direction 03) wrapping real Georgian shop catalogs; the agent calls `checkout` itself and payment runs in TBC Sandbox (mock mirroring TBC docs unless sandbox credentials are provided). README explains that in production each shop exposes this endpoint (or the company's B2B account is connected via a vault the agent never sees).
+
 ## 1. The product
 **Tamara** is an AI procurement agent sold to companies as a **licensed platform**. Each company configures it for itself (categories, trusted suppliers, approval steps per category, optional limits).
 
@@ -18,7 +32,7 @@ How it works:
 2. Tamara searches **only the company's trusted suppliers** (real Georgian online shops). Open web search may find new shops, but they are only "candidates" until the company adds them to the trusted list.
 3. Tamara finds the **lowest prices**. Different products may come from different shops; **delivery fees are included**. If splitting across shops does not save money after delivery, fewer shops win.
 4. Tamara always presents **3 alternatives = the 3 cheapest baskets by total price incl. delivery**, sorted by price. For each: item, shop name + **link to the exact product page**, product photo, unit price, product characteristics, delivery fee and time, number of shops, total. **Price is decisive: #1 (cheapest) is the recommendation.** If a slightly more expensive option (difference ≤ company threshold, e.g. 5%) is much faster or from a single shop, Tamara mentions it as a note. Justification in Georgian.
-5. **Nothing is bought without confirmation.** The employee picks an alternative; then the **category-based approval chain** runs: number of steps and approvers per category is configurable (e.g. toilet paper: 0 extra steps; electronics: manager + finance). Approvals via **Telegram** (buttons) and the dashboard.
+5. **Autonomous within the mandate, human when needed.** The company mandate (categories, per-purchase/day limits, deadline, auto-buy limit per category) defines Tamara's authority. **Inside the mandate Tamara picks #1 herself, gets the signed Cart Mandate and pays by herself** (sandbox) — no human click. When a limit is exceeded or the category requires it, she **stops** and the **category-based approval chain** runs (configurable steps/approvers, e.g. toilet paper: 0 steps; electronics: manager + finance), then she completes payment herself. Approvals via **Telegram** (buttons) and the dashboard. The employee may also pick another alternative before payment.
 6. After approval: payment in **TBC Checkout format (sandbox/mock)** → **rs.ge-style invoice (mock)** → wait for **human delivery confirmation**; if not confirmed in time, Tamara asks "wait or refund?" → refund.
 7. Every action goes into a tamper-evident audit log, and the hash of every signed purchase is anchored on **Solana Devnet** (memo transaction) as independent proof.
 
@@ -29,6 +43,7 @@ Solana Track (extra prize): Solana must be a functional part of the agent flow, 
 
 ## 2. Security principles (non-negotiable, cannot be switched off by any company setting)
 - The agent never holds payment credentials and cannot pay by itself: payment requires a **Cart Mandate signed by the independent control service** (Ed25519), issued only after all approvals.
+- **Agent firewall also checks the agent's own actions** (every tool call: category, amount, supplier, qty vs mandate and request) before payment, not only incoming data (direction 02).
 - All supplier/product text is untrusted data → **firewall** (rules + LLM classifier) before the agent sees it; quarantined products cannot be bought.
 - Fraud-vector categories always blocked: gift cards, vouchers, crypto, money transfers, gambling.
 - Price/stock re-validated before payment; any change breaks the chain → no payment, re-check, re-approve.
@@ -50,7 +65,8 @@ Solana Track (extra prize): Solana must be a functional part of the agent flow, 
 11. Solana Devnet anchoring + explorer links.
 12. 5 demo scenarios + README + demo script.
 **P2 — if time:** real TBC sandbox provider (only if merchant credentials exist).
-**P3 — README only:** dispute package with photos, visual inspection, more banks, international B2B, bank transfers to partners.
+**P2 — if time:** dispute package with evidence (photos, order details, messages) for human review (direction 05).
+**P3 — README only:** visual inspection, more banks, international B2B, bank transfers to partners.
 
 ## 4. Tech stack
 Python 3.11+ with `uv`; FastAPI + uvicorn; official `mcp` Python SDK (FastMCP); **Google Gen AI SDK (`google-genai`) with function calling**; SQLite; `cryptography` (Ed25519); `python-telegram-bot`; `solana` + `solders` (Devnet, memo program); Streamlit; `reportlab` or HTML for invoice; pytest.
@@ -74,7 +90,7 @@ README.md  CLAUDE.md  .env.example  run.sh  test.sh
 ## 6. Interfaces
 
 ### 6.1 Schemas (`/shared/schemas.py`)
-- `Company`: id, name, categories_enabled[], approval_chains{category: [ {step, role, approver_name, telegram_chat_id?} ]}, limits (optional: max_per_purchase_gel, max_per_day_gel, max_purchases_per_day), small_difference_pct, delivery_confirm_timeout
+- `Company`: id, name, categories_enabled[], approval_chains{category: [ {step, role, approver_name, telegram_chat_id?} ]}, limits (optional: max_per_purchase_gel, max_per_day_gel, max_purchases_per_day), auto_buy_limit_gel{category: amount} (Tamara pays without human approval up to this amount if the category chain has 0 steps), mandate_deadline?, small_difference_pct, delivery_confirm_timeout
 - `Supplier`: id, name, website, categories[], trusted (bool), source (company_list|open_search), delivery_fee_gel, free_delivery_from_gel?, delivery_days, added_by, added_at
 - `Product`: id, supplier_id, title_ka, characteristics (brand, size, unit, pack qty…), category, unit, price_gel, vat_included, in_stock, url, snapshot_date, quarantined, firewall_note?
 - `Request`: id, company_id, requester, items[{text_ka, qty, unit}], parsed_items[{category, query, qty, unit}]
