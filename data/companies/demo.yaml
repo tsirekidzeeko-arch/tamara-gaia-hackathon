@@ -1,0 +1,30 @@
+# Demo company for the hackathon. Each client company gets its own file like this.
+id: demo
+name: "შპს დემო კომპანია"
+categories_enabled: [office, food, hygiene, household, furniture, electronics]
+
+# Approval steps per category. Empty list = no extra approval (auto-approved after choice).
+# telegram_chat_id empty = use TELEGRAM_CHAT_ID from .env (one chat for all roles in the demo).
+approval_chains:
+  hygiene: []
+  household: []
+  food: []
+  office:
+    - {step: 1, role: office_manager, approver_name: "ოფის-მენეჯერი"}
+  furniture:
+    - {step: 1, role: manager, approver_name: "მენეჯერი"}
+    - {step: 2, role: finance, approver_name: "ფინანსური დირექტორი"}
+  electronics:
+    - {step: 1, role: manager, approver_name: "მენეჯერი"}
+    - {step: 2, role: finance, approver_name: "ფინანსური დირექტორი"}
+
+# Optional limits (remove a line to switch that limit off).
+limits:
+  max_per_purchase_gel: 3000
+  max_per_day_gel: 5000
+  max_purchases_per_day: 10
+
+# If an option is at most this % more expensive than #1 but faster / single-shop, Tamara mentions it.
+small_difference_pct: 5
+# Seconds to wait for "მივიღე" (delivery confirmation) before asking "wait or refund?" (short for the demo).
+delivery_confirm_timeout: 120
