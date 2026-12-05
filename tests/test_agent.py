@@ -118,6 +118,7 @@ def test_buttons_collected_then_one_llm_turn_then_search_and_present(db, offline
     assert progress and "წუთი" in progress[0].text                     # polite time estimate
     alt = out[-1]
     assert alt.kind == "alternatives" and "ვარიანტი #1" in alt.text
+    assert len(alt.parts) == 2 + len(s.baskets) and alt.parts[1].startswith("🛒 ვარიანტი #1")   # Telegram messages
     assert "ელექტრო" not in alt.text                                   # variant filter applied
     assert alt.photos and alt.photos[0][0] == "https://shop/b1.jpg"
     assert "https://shop/b1" in alt.text                                # exact product link

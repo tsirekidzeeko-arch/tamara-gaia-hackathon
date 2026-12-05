@@ -116,6 +116,7 @@ class Reply:
     kind: str = "message"                                          # message | progress | question | alternatives
     to: str | None = None                                          # another chat (approver/accountant); None = same chat
     document: str | None = None                                    # local file to attach (invoice)
+    parts: list[str] = field(default_factory=list)                 # separate messages (Telegram); text = all
 
 
 # ------------------------------------------------------------------ storage

@@ -10,6 +10,7 @@ Run: uv run python -m control.telegram_bot
 from __future__ import annotations
 
 import asyncio
+import re
 import logging
 from collections import defaultdict
 
@@ -62,11 +63,34 @@ def chunks(text: str, size: int = MAX_TEXT) -> list[str]:
     return out or [""]
 
 
-def keyboard(reply: Reply) -> InlineKeyboardMarkup | None:
+def platform_url() -> str:
+    """Public platform link: PLATFORM_URL in .env, else the current Cloudflare tunnel (run.sh)."""
+    url = config.get("PLATFORM_URL") or ""
+    if not url:
+        try:
+            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", (config.ROOT / "logs" / "tunnel.log").read_text())
+            url = m.group(0) if m else ""
+        except OSError:
+            url = ""
+    return url if url.startswith("https://") else ""
+
+
+def messages_for(reply: Reply) -> list[str]:
+    """Every message to send, in order. Results come as separate messages (summary, each option, decision);
+    each is split on line breaks under Telegram's 4096 limit — nothing is cut."""
+    out = []
+    for part in (reply.parts or [reply.text]):
+        out.extend(c for c in chunks(part) if c.strip())
+    return out or [reply.text or "…"]
+
+
+def keyboard(reply: Reply, link: str = "") -> InlineKeyboardMarkup | None:
     rows = []
     for row in reply.buttons:
         for i in range(0, len(row), 2):                 # max 2 buttons per row: readable on phones
             rows.append([InlineKeyboardButton(b.label, callback_data=b.data[:64]) for b in row[i:i + 2]])
+    if link and reply.kind == "alternatives":
+        rows.append([InlineKeyboardButton("🖥 პლატფორმაზე გახსნა", url=link)])
     return InlineKeyboardMarkup(rows) if rows else None
 
 
@@ -92,6 +116,12 @@ class Bot:
             chat = config.get("TELEGRAM_CHAT_ID") or ""
             if not chat:
                 return
+        msgs = messages_for(reply)
+        if reply.parts and len(reply.parts) > 1:         # summary first, then the photos, then each option
+            first = [c for c in chunks(reply.parts[0]) if c.strip()]
+            for c in first:
+                await ctx.bot.send_message(chat, c, disable_web_page_preview=True)
+            msgs = msgs[len(first):]
         if reply.photos:
             media = [InputMediaPhoto(url, caption=cap[:1000]) for url, cap in reply.photos[:10]]
             try:
@@ -103,10 +133,10 @@ class Bot:
                         await ctx.bot.send_photo(chat, url, caption=cap[:1000])
                     except Exception:
                         pass
-        parts = chunks(reply.text)
-        for i, part in enumerate(parts):
-            last = i == len(parts) - 1
-            await ctx.bot.send_message(chat, part, reply_markup=keyboard(reply) if last else None,
+        link = platform_url()
+        for i, part in enumerate(msgs):
+            last = i == len(msgs) - 1
+            await ctx.bot.send_message(chat, part, reply_markup=keyboard(reply, link) if last else None,
                                        disable_web_page_preview=True)
         if reply.document:
             try:

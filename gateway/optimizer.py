@@ -312,11 +312,29 @@ def _pct(e: _Eval, best: _Eval) -> str:
 
 
 # ------------------------------------------------------------------ analysis text
-def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
-                baskets: list[Basket], suppliers: dict[str, Supplier], missing: list[str]) -> str:
-    """Human-readable Georgian summary: where what was found, totals, 3 options."""
-    out = ["📊 ანალიზი"]
-    by_id = {p.id: p for it in items for p in it.offers}
+def unit_price_ka(p: Product) -> str:
+    """Comparable unit price, e.g. '≈ 0.017 ₾/ფურცელი' or '≈ 48.00 ₾/კგ' ('' if unknown).
+    Packs first (a '80გ' in a paper title is density, not weight); weight/volume only for food & consumables."""
+    size = pack_size(p)
+    sheets = re.search(r"(\d{2,4})\s*(?:ფურც|ფ\.|ფ\b|sheets?)", p.title_ka, re.I)
+    if size <= 1 and sheets:                       # "500ფ." / "500 ფურცელი" in the title
+        size = float(sheets.group(1))
+    if size > 1:
+        piece = ("ფურცელი" if sheets or "ფურცელ" in p.title_ka else
+                 "რულონი" if "რულონ" in p.title_ka else "ცალი")
+        return f"≈ {p.price_gel / size:.3g} ₾/{piece}, შეკვრაში {size:g}"
+    m = product_measure(p) if p.category.value in ("food", "hygiene", "household") else None
+    if m and m[0] > 0:
+        return f"≈ {p.price_gel / m[0] * 1000:.2f} ₾/{'კგ' if m[1] == 'g' else 'ლ'}"
+    return ""
+
+
+def summary_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]], suppliers: dict[str, Supplier],
+               missing: list[str]) -> str:
+    """What was searched, where, and what happened in every shop (skipped shops are named)."""
+    shops = {name for cov in coverage.values() for name in cov}
+    out = [f"📊 ანალიზი — {len(items)} პოზიცია, შემოწმდა {len(shops) or '?'} სანდო მაღაზია"]
+    skipped: dict[str, str] = {}
     for it in items:
         cov = coverage.get(it.name, {})
         found = sum(v.startswith("✅") for v in cov.values())
@@ -329,21 +347,42 @@ def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
                        f"= {o.line_total:.2f} ₾" + discount_label(o.product))
         else:
             out.append(f"• {it.name}: სანდო მაღაზიებში ვერ მოიძებნა")
+        skipped.update({name: v.lstrip("⚠️ ").strip() for name, v in cov.items() if v.startswith("⚠️")})
+    if skipped:
+        out.append("⚠️ ვერ შემოწმდა (საიტი არ გაიხსნა ან შეცდომა — გამოვტოვე): "
+                   + ", ".join(f"{n} ({why})" for n, why in sorted(skipped.items())))
     if missing:
-        out.append("⚠️ ვერ მოიძებნა: " + ", ".join(missing))
-    for b in baskets:
-        out.append(f"\n🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ "
-                   f"({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე) · "
-                   f"🚚 {b.suppliers_count} მიტანა ≈ {b.co2_kg:g} კგ CO₂"
-                   + (f" · 🌱 {len(b.eco)} ეკო-პროდუქტი" if b.eco else ""))
-        for l in b.lines:
-            out.append(f"   {l.item}: {suppliers[l.supplier_id].name} — {l.qty:g} × {l.unit_price:.2f} = "
-                       f"{l.line_total:.2f} ₾" + (discount_label(by_id[l.product_id]) if l.product_id in by_id else "")
-                       + (f" 🌱 {b.eco[l.product_id]}" if l.product_id in b.eco else "")
-                       + f"\n   {unquote(l.url)}")
-        for d in b.delivery:
-            out.append(f"   მიტანა ({suppliers[d.supplier_id].name}): "
-                       + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾"))
-        if b.note_ka:
-            out.append("   " + b.note_ka)
+        out.append("❗ ვერ მოიძებნა: " + ", ".join(missing))
     return "\n".join(out)
+
+
+def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier]) -> str:
+    """One alternative: total, shops, delivery fee + time per shop, every line with product, price, link."""
+    out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ მიტანის ჩათვლით"
+           f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე) · "
+           f"🚚 {b.suppliers_count} მიტანა ≈ {b.co2_kg:g} კგ CO₂"
+           + (f" · 🌱 {len(b.eco)} ეკო-პროდუქტი" if b.eco else "")]
+    for d in b.delivery:
+        sup = suppliers[d.supplier_id]
+        out.append(f"🏪 {sup.name} — მიტანა: " + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾") + f", {d.days} დღე")
+        for l in (x for x in b.lines if x.supplier_id == d.supplier_id):
+            p = by_id.get(l.product_id)
+            title = p.title_ka if p else l.item
+            up = unit_price_ka(p) if p else ""
+            out.append(f"   • {l.item}: {title}\n"
+                       f"     {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾"
+                       + (f" ({up})" if up else "")
+                       + (discount_label(p) if p else "")
+                       + (f" 🌱 {b.eco[l.product_id]}" if l.product_id in b.eco else "")
+                       + f"\n     🔗 {unquote(l.url)}")
+    if b.note_ka:
+        out.append("💬 " + b.note_ka)
+    return "\n".join(out)
+
+
+def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
+                baskets: list[Basket], suppliers: dict[str, Supplier], missing: list[str]) -> str:
+    """Human-readable Georgian summary: where what was found, totals, 3 options."""
+    by_id = {p.id: p for it in items for p in it.offers}
+    return "\n\n".join([summary_ka(items, coverage, suppliers, missing)]
+                       + [basket_ka(b, by_id, suppliers) for b in baskets])

@@ -20,7 +20,7 @@ from agent.llm import LLM, GeminiLLM, small_json
 from agent.session import ANY, LABELS, MANUAL, STANDARD, Button, DraftItem, Question, Reply, Session
 from gateway.catalog import add_trusted_from_candidate, get_suppliers, load_company
 from gateway.live_search import SearchResult, search_candidates, search_trusted
-from gateway.optimizer import ItemRequest, analysis_ka, build_alternatives
+from gateway.optimizer import ItemRequest, summary_ka, basket_ka, build_alternatives
 from shared import config
 from shared.config import DB_PATH
 from shared.schemas import BLOCKED_KEYWORDS, CATEGORY_KA, Category, Product, parse_category
@@ -462,11 +462,18 @@ class Tamara:
         sups = {sp.id: sp for sp in get_suppliers(self.db_path)}
         items = self._item_requests(s)
         coverage = {items[i].name: s.coverage.get(i, {}) for i in range(len(items))}
-        text = [analysis_ka(items, coverage, s.baskets, sups, s.missing_items)]
+        by_id = {p.id: p for it in items for p in it.offers}
+        head = [summary_ka(items, coverage, sups, s.missing_items)]
         assumptions = [f"• {it.search_term}: {it.assumption_ka}" for it in s.items if it.assumption_ka]
         if assumptions:
-            text.append("\n📝 დაშვებები:\n" + "\n".join(assumptions))
-        cand_lines, cand_buttons = [], []
+            head.append("📝 დაშვებები:\n" + "\n".join(assumptions))
+        blocked = [b for bs in s.blocked.values() for b in bs]
+        if blocked:
+            head.append(f"🛡️ უსაფრთხოება: {len(blocked)} შეთავაზება დაიბლოკა და ვარიანტებში არ მოხვდა:\n" +
+                        "\n".join(f"   • {b['title']} — {b['note']}" for b in blocked))
+        tail, cand_lines, cand_buttons = [], [], []
+        if justification:
+            tail.append("🧠 " + justification.strip())
         for i, cands in s.candidates.items():
             for c in cands[:1]:
                 why = (f"{c['saving_pct']:.0f}%-ით იაფი" if c.get("saving_pct") is not None
@@ -476,31 +483,27 @@ class Tamara:
                                   f"ამიტომ მისგან ვერ ვიყიდი.\n   {c['url']}")
                 cand_buttons.append(Button(f"➕ {c['domain']} — სანდო სიაში დამატება"[:40], f"addcand:{c['id']}"[:64]))
         if cand_lines:
-            text.append("\n🔍 ღია ძებნის კანდიდატები (ყიდვა შეუძლებელია, სანამ კომპანია არ დაამატებს):\n"
+            tail.append("🔍 ღია ძებნის კანდიდატები (ყიდვა შეუძლებელია, სანამ კომპანია არ დაამატებს):\n"
                         + "\n".join(cand_lines))
-        blocked = [b for bs in s.blocked.values() for b in bs]
-        if blocked:
-            text.append(f"\n🛡️ უსაფრთხოება: {len(blocked)} შეთავაზება დაიბლოკა და ვარიანტებში არ მოხვდა:\n" +
-                        "\n".join(f"   • {b['title']} — {b['note']}" for b in blocked))
-        if justification:
-            text.append("\n🧠 " + justification.strip())
-        text.append("\nრომელი ვარიანტი ვიყიდო? #1 ყველაზე იაფია და ჩემი რეკომენდაციაა.")
+        if len(s.baskets) < 3:
+            tail.append(f"ℹ️ სანდო მაღაზიებში მხოლოდ {len(s.baskets)} განსხვავებული ვარიანტი მოიძებნა. "
+                        "„🔎 განაგრძე ძებნა“ — მოვძებნი უფრო ფართოდ (მეტი გვერდი, მსგავსი მოდელები).")
+        tail.append("რომელი ვარიანტი ვიყიდო? #1 ყველაზე იაფია და ჩემი რეკომენდაციაა.")
+        parts = ["\n\n".join(head)] + [basket_ka(b, by_id, sups) for b in s.baskets] + ["\n\n".join(tail)]
         photos = []
         for l in s.baskets[0].lines:
             p = next((p for ps in s.offers.values() for p in ps if p.id == l.product_id), None)
             img = p.characteristics.get("image_url") if p else None
             if img and not re.search(r"broken|no-?image|placeholder", img, re.I):
                 photos.append((img, f"{l.item} — {sups[l.supplier_id].name}, {l.unit_price:.2f} ₾"))
-        if len(s.baskets) < 3:
-            text.append(f"\nℹ️ სანდო მაღაზიებში მხოლოდ {len(s.baskets)} განსხვავებული ვარიანტი მოიძებნა. "
-                        "„🔎 განაგრძე ძებნა“ — მოვძებნი უფრო ფართოდ (მეტი გვერდი, მსგავსი მოდელები).")
         buttons = [[Button(f"✅ ვარიანტი #{b.rank} — {b.total_gel:.2f} ₾", f"choose:{b.id}")] for b in s.baskets]
         buttons.append([Button("🔎 განაგრძე ძებნა", "more")])
         if cand_buttons:
             buttons.append(cand_buttons[:3])
         s.state = "presented"
         s.log("📋 3 ვარიანტი წარდგენილია")
-        return {"shown": len(s.baskets)}, Reply("\n".join(text), buttons=buttons, photos=photos, kind="alternatives")
+        return {"shown": len(s.baskets)}, Reply("\n\n".join(parts), buttons=buttons, photos=photos,
+                                                kind="alternatives", parts=parts)
 
     @staticmethod
     def _answers_summary(s: Session) -> str:
