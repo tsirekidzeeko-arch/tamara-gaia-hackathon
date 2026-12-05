@@ -1,0 +1,7 @@
+[project]
+name = "tamara"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "solders>=0.29.0",
+]
