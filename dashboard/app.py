@@ -34,9 +34,14 @@ from shared import audit, config  # noqa: E402
 from shared.config import DATA_DIR, DB_PATH  # noqa: E402
 from shared.schemas import CATEGORY_KA, Category  # noqa: E402
 
-st.set_page_config(page_title="თამარა — შესყიდვების AI აგენტი", page_icon="🛒", layout="wide")
+ASSETS = Path(__file__).resolve().parent / "assets"
+SLOGAN = "Tamara — Your AI Shopping Queen 👑"
+st.set_page_config(page_title="Tamara — Your AI Shopping Queen", page_icon=str(ASSETS / "avatar.png"), layout="wide")
 st.markdown("""<style>
 .block-container{padding-top:1.4rem}
+h1,h2,h3{color:#3a1450}
+[data-testid="stSidebar"]{background:#fbf5ea}
+.slogan{color:#3a1450;font-weight:600;font-size:1.05rem;margin:-4px 0 6px}
 .card{border:1px solid #e6e6e6;border-radius:12px;padding:12px 16px;margin:6px 0;background:#fff}
 .me{background:#eef6ff;border-color:#cfe3ff}
 .prog{color:#666;font-size:.92rem}
@@ -158,7 +163,9 @@ def who() -> str:
 PAGES = ["💬 ახალი მოთხოვნა", "✅ დასტურები", "📦 შეკვეთები", "📊 ისტორია / ანგარიში",
          "⚙️ პარამეტრები", "🛡️ უსაფრთხოება", "📜 ჟურნალი"]
 with st.sidebar:
-    st.markdown("## 🛒 თამარა\nშესყიდვების AI აგენტი")
+    st.image(str(ASSETS / "logo.jpg"), width="stretch")
+    st.markdown(f'<div class="slogan">{SLOGAN}</div>', unsafe_allow_html=True)
+    st.caption("შესყიდვების AI აგენტი ქართული კომპანიებისთვის")
     page = st.radio("გვერდი", PAGES, label_visibility="collapsed")
     st.text_input("თქვენი სახელი", key="user_name", placeholder="თანამშრომელი")
     company = catalog.load_company()

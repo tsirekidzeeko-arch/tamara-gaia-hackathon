@@ -21,7 +21,7 @@ from shared.config import DATA_DIR
 
 BASE = "https://pay.flitt.com"
 VAULT = DATA_DIR / "payment_vault.json"      # gitignored: card token lives only here
-INVALID_TOKEN = "revoked-card-token"         # demo: a revoked card -> Flitt really rejects it
+INVALID_TOKEN = "abc"                        # demo: an invalid/revoked card token -> Flitt answers failure 1007 at once
 
 
 def merchant() -> tuple[int, str]:

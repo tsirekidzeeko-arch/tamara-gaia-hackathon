@@ -27,6 +27,8 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(m
 log = logging.getLogger("tamara.telegram")
 
 MAX_TEXT = 3900
+LOGO = config.ROOT / "dashboard" / "assets" / "logo.jpg"
+SLOGAN = "👑 Tamara — Your AI Shopping Queen\nFind. Compare. Buy Smarter."
 WELCOME = ("გამარჯობა! მე ვარ თამარა 🙋‍♀️ — თქვენი კომპანიის შესყიდვების ასისტენტი.\n"
            "მომწერეთ, რა გჭირდებათ, მაგალითად: „ქაღალდი, ყავა და ტუალეტის ქაღალდი“.\n"
            "მოვძებნი ყველა სანდო მაღაზიაში, შევადარებ ფასებს მიტანის ჩათვლით და 3 ვარიანტს შემოგთავაზებთ.\n"
@@ -153,6 +155,11 @@ class Bot:
         chat = await self.guard(update, ctx)
         if chat:
             self.active.pop(chat, None)
+            try:
+                with open(LOGO, "rb") as f:
+                    await ctx.bot.send_photo(chat, f, caption=SLOGAN)
+            except Exception:
+                pass
             await ctx.bot.send_message(chat, WELCOME)
 
     async def on_new(self, update: Update, ctx) -> None:
@@ -236,11 +243,19 @@ def main() -> None:
                 await asyncio.sleep(15)
                 try:
                     for r in await asyncio.to_thread(control.overdue):
-                        target = r.to or config.get("TELEGRAM_CHAT_ID")
+                        target = r.to if r.to and r.to != "dashboard" else config.get("TELEGRAM_CHAT_ID")
                         if target:
                             await app_.bot.send_message(target, r.text, reply_markup=keyboard(r))
                 except Exception:
                     log.exception("overdue check failed")
+        try:                                         # bot profile texts (the avatar is set in @BotFather)
+            await app_.bot.set_my_short_description("👑 Tamara — Your AI Shopping Queen. შესყიდვების AI აგენტი.")
+            await app_.bot.set_my_description(
+                "👑 Tamara — Your AI Shopping Queen\nFind. Compare. Buy Smarter.\n\n"
+                "მომწერეთ, რა სჭირდება ოფისს — მოვძებნი სანდო ქართულ მაღაზიებში, შევადარებ ფასებს მიტანის ჩათვლით "
+                "და მანდატის ფარგლებში თვითონ ვიყიდი (sandbox).")
+        except Exception:
+            log.warning("could not set bot description")
         app_.create_task(loop())
 
     app.post_init = watch_deliveries
