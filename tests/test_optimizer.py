@@ -90,3 +90,23 @@ def test_alternatives_use_different_shop_sets():
     baskets, _ = build_alternatives(items, sups)
     assert [frozenset(d.supplier_id for d in b.delivery) for b in baskets] == \
         [frozenset("A"), frozenset("AB"), frozenset("B")]
+
+
+def test_weight_requests_use_net_weight_from_title():
+    sups = {"A": sup("A", fee=0)}
+    small = prod("s", "A", 7.78, title="ყავა დაფქვილი/ლებო/100გრ")
+    mid = prod("m", "A", 16.95, title="იაკობზ მონარქი 230გრ დაფქული ყავა")
+    case = prod("c", "A", 29.95, title="PELLINI ყავა 20x250 გ")          # 5 kg -> too much
+    unknown = prod("u", "A", 3.0, title="ყავა უცნობი წონა")               # weight unknown -> excluded
+    assert units_to_buy(1, "კგ", small) == 10 and units_to_buy(1, "კგ", mid) == 5
+    baskets, _ = build_alternatives([ItemRequest("ყავა", 1, "კგ", [small, mid, case, unknown])], sups)
+    assert baskets[0].lines[0].product_id == "s" and baskets[0].total_gel == 77.8
+    assert {l.product_id for b in baskets for l in b.lines} <= {"s", "m"}
+
+
+def test_suspiciously_cheap_per_kg_is_excluded():
+    sups = {"A": sup("A", fee=0)}
+    offers = [prod("a", "A", 7.78, title="ყავა 100გრ"), prod("b", "A", 20.5, title="ყავა 250გრ"),
+              prod("c", "A", 16.95, title="ყავა 230გრ"), prod("p", "A", 29.95, title="PELLINI ყავა 6x185 გ")]
+    baskets, _ = build_alternatives([ItemRequest("ყავა", 1, "კგ", offers)], sups)
+    assert "p" not in {l.product_id for b in baskets for l in b.lines}

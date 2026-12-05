@@ -86,7 +86,7 @@ async def _read_one(context, url: str, sem: asyncio.Semaphore) -> PageData:
             imgs = await page.evaluate(
                 """() => Array.from(document.images)
                      .map(i => [(i.alt || '').trim().slice(0, 150), i.currentSrc || i.src || i.dataset.src || ''])
-                     .filter(x => x[1].startsWith('http') && !/logo|icon|sprite|banner|placeholder/i.test(x[1]))""")
+                     .filter(x => x[1].startsWith('http') && !/logo|icon|sprite|banner|placeholder|broken|no-image|noimage|no_image|default-image/i.test(x[1]))""")
             seen, uniq = set(), []
             for t, h in links:
                 if h not in seen:

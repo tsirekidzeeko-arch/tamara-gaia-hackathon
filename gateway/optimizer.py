@@ -18,6 +18,7 @@ import hashlib
 import itertools
 import json
 import math
+from urllib.parse import unquote
 import re
 from dataclasses import dataclass, field
 from uuid import uuid4
@@ -67,8 +68,39 @@ def pack_size(p: Product) -> float:
     return 1.0
 
 
+# weight / volume units -> (factor to base unit, dimension)
+MEASURE_UNITS = {"კგ": (1000, "g"), "kg": (1000, "g"), "კილო": (1000, "g"), "კილოგრამი": (1000, "g"),
+                 "გრ": (1, "g"), "გ": (1, "g"), "g": (1, "g"), "gr": (1, "g"), "გრამი": (1, "g"),
+                 "ლ": (1000, "ml"), "l": (1000, "ml"), "ლიტრი": (1000, "ml"),
+                 "მლ": (1, "ml"), "ml": (1, "ml")}
+_MEAS_RE = re.compile(r"(?:(\d+)\s*[x×*]\s*)?(\d+(?:[.,]\d+)?)\s*(კგ|kg|გრ|gr|გ|g|მლ|ml|ლ|l)(?![a-zა-ჰ])",
+                      re.IGNORECASE)
+
+
+def request_measure(qty: float, unit: str) -> tuple[float, str] | None:
+    """'2', 'კგ' -> (2000, 'g'); None if the request is in pieces/packs."""
+    u = MEASURE_UNITS.get((unit or "").strip().lower().rstrip("."))
+    return (qty * u[0], u[1]) if u else None
+
+
+def product_measure(p: Product) -> tuple[float, str] | None:
+    """Net weight/volume of ONE selling unit from the title, e.g. '6x185 გ' -> (1110, 'g')."""
+    m = _MEAS_RE.search(p.title_ka.lower())
+    if not m:
+        return None
+    count = float(m.group(1)) if m.group(1) else 1.0
+    size = float(m.group(2).replace(",", "."))
+    factor, dim = MEASURE_UNITS[m.group(3).lower()]
+    return count * size * factor, dim
+
+
 def units_to_buy(req_qty: float, req_unit: str, p: Product) -> int:
     """How many selling units cover the requested quantity (always rounded up)."""
+    want = request_measure(req_qty, req_unit)
+    if want:                     # "1 კგ ყავა": shop sells 100 გრ packs -> 10 packs
+        have = product_measure(p)
+        if have and have[1] == want[1] and have[0] > 0:
+            return max(1, math.ceil(want[0] / have[0] - 1e-9))
     if req_unit in PACK_UNITS:  # "10 შეკვრა ქაღალდი" -> 10 packs, whatever is inside a pack
         return max(1, math.ceil(req_qty))
     size = pack_size(p)
@@ -81,11 +113,36 @@ def units_to_buy(req_qty: float, req_unit: str, p: Product) -> int:
 
 
 def overbuy_ratio(item: ItemRequest, o: "Option") -> float:
-    """How much more than requested this option delivers (pieces/kg); 1.0 = exact."""
+    """How much more than requested this option delivers (pieces/kg); 1.0 = exact.
+    A weight/volume request with an unknown product weight is not comparable -> infinite."""
+    want = request_measure(item.qty, item.unit)
+    if want:
+        have = product_measure(o.product)
+        if not have or have[1] != want[1]:
+            return math.inf
+        return o.buy_qty * have[0] / max(want[0], 1e-9)
     size = pack_size(o.product)
     if size <= 1 or item.unit in PACK_UNITS:
         return o.buy_qty / max(item.qty, 1e-9) if item.qty >= 1 else 1.0
     return (o.buy_qty * size) / max(item.qty, 1e-9)
+
+
+SUSPICIOUS_PRICE_RATIO = 0.4   # price per kg/l below 40% of the median -> probably a misread pack size
+
+
+def _too_cheap(item: ItemRequest, o: "Option", opts: list["Option"]) -> bool:
+    """'6x185 გ' sold at the price of one pack would look 3x cheaper per kg than everyone else.
+    Such offers are excluded instead of risking a wrong order (too good to be true)."""
+    if not request_measure(item.qty, item.unit) or len(opts) < 3:
+        return False
+    def per_base(x: "Option") -> float:
+        m = product_measure(x.product)
+        return x.product.price_gel / m[0] if m and m[0] else math.inf
+    vals = sorted(per_base(x) for x in opts if per_base(x) < math.inf)
+    if len(vals) < 3:
+        return False
+    median = vals[len(vals) // 2]
+    return per_base(o) < SUSPICIOUS_PRICE_RATIO * median
 
 
 def options_for(item: ItemRequest) -> list[Option]:
@@ -93,6 +150,7 @@ def options_for(item: ItemRequest) -> list[Option]:
     opts = [Option(item.name, p, item.buy_qty_override.get(p.id) or units_to_buy(item.qty, item.unit, p))
             for p in usable]
     opts = [o for o in opts if o.product.id in item.buy_qty_override or overbuy_ratio(item, o) <= MAX_OVERBUY]
+    opts = [o for o in opts if not _too_cheap(item, o, opts)]
     opts.sort(key=lambda o: o.line_total)
     # keep the cheapest few, but make sure every shop's best offer can be combined
     best_per_shop = {}
@@ -242,7 +300,7 @@ def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
                    f"({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე)")
         for l in b.lines:
             out.append(f"   {l.item}: {suppliers[l.supplier_id].name} — {l.qty:g} × {l.unit_price:.2f} = "
-                       f"{l.line_total:.2f} ₾\n   {l.url}")
+                       f"{l.line_total:.2f} ₾\n   {unquote(l.url)}")
         for d in b.delivery:
             out.append(f"   მიტანა ({suppliers[d.supplier_id].name}): "
                        + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾"))
