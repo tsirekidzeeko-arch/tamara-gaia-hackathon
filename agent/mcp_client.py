@@ -49,9 +49,9 @@ def list_tools() -> list[str]:
 
 # ------------------------------------------------------------------ drop-in replacements for Tamara
 def search_offers(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
-                  db_path: Path | None = None, use_cache: bool = True) -> SearchResult:
+                  db_path: Path | None = None, use_cache: bool = True, deep: bool = False) -> SearchResult:
     d = call("search_offers", query=query, category=Category(category).value, qty=qty, unit=unit,
-             fresh=not use_cache)
+             fresh=not use_cache, deep=deep)
     return SearchResult(products=[Product.model_validate(p) for p in d["products"]],
                         blocked=[Product.model_validate(p) for p in d["blocked"]], coverage=d["coverage"],
                         stale=d["stale"], note_ka=d["note_ka"], pages_read=d["pages_read"], errors=d["errors"])

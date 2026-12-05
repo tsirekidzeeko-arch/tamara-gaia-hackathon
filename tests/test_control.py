@@ -156,3 +156,12 @@ def test_custom_approval_sequence_and_amount_rule(env, monkeypatch):
     assert r[-1].to == "333"
     cp.decide(p.id, 2, True, "c", "telegram", db_path=db)
     assert cp.load(p.id, db).status == "PAID"
+
+
+def test_approval_card_has_links_and_other_alternatives(env):
+    cp, db = env
+    b, prods = basket(cat=Category.electronics, price=500)
+    b2 = b.model_copy(update={"id": "B2", "rank": 2, "total_gel": 530.0})
+    p, replies = cp.start("s", "", "demo", "ეკო", b, prods, db_path=db, alternatives=[b, b2])
+    card = replies[-1].text
+    assert "🔗 https://shop/p1" in card and "სხვა ვარიანტები" in card and "#2 — 530.00 ₾ (+25.00 ₾)" in card

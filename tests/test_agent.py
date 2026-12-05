@@ -47,10 +47,11 @@ def prod(pid, sid, price, title, cat=Category.household, img=None):
                    characteristics={"image_url": img} if img else {})
 
 
-def fake_search(query, category, qty, unit, db_path=None):
+def fake_search(query, category, qty, unit, db_path=None, **kw):
     if "ცოცხი" in query or "აქანდაზ" in query:
+        extra = [prod("b3", "S02", 6.5, "ცოცხი აქანდაზით დიდი")] if kw.get("deep") else []
         return SearchResult([prod("b1", "S02", 4.17, "ცოცხი აქანდაზით", img="https://shop/b1.jpg"),
-                             prod("b2", "S02", 39.0, "ელექტრო ცოცხი")], coverage={"Shop": "✅ 2 შეთავაზება"})
+                             prod("b2", "S02", 39.0, "ელექტრო ცოცხი")] + extra, coverage={"Shop": "✅ 2 შეთავაზება"})
     return SearchResult([], coverage={"Shop": "— ამ მაღაზიაში ვერ მოიძებნა"})
 
 
@@ -121,6 +122,11 @@ def test_buttons_collected_then_one_llm_turn_then_search_and_present(db, offline
     assert alt.photos and alt.photos[0][0] == "https://shop/b1.jpg"
     assert "https://shop/b1" in alt.text                                # exact product link
     assert alt.buttons[0][0].data.startswith("choose:")
+    assert alt.buttons[-1][0].data == "more" and "განაგრძე ძებნა" in alt.text   # only 1 option -> offer more
+    more = t.handle_button(s, "more")[-1]                               # wider search: no LLM call needed
+    assert more.kind == "alternatives" and "ვარიანტი #2" in more.text and len(s.baskets) == 2
+    assert "ახალია" in more.text
+    alt = more
     chosen = t.handle_button(s, alt.buttons[0][0].data)
     assert s.state == "chosen" and s.purchase_id
     texts = "\n".join(r.text for r in chosen)

@@ -47,8 +47,9 @@ def merchant_profile() -> dict:
 @server.tool(description="Search live offers on the company's TRUSTED shops only. Returns firewall-checked "
                          "products (title, price, link, photo, characteristics), firewall-blocked items and "
                          "per-shop coverage. category: office|food|hygiene|household|furniture|electronics.")
-def search_offers(query: str, category: str, qty: float = 1, unit: str = "ცალი", fresh: bool = False) -> dict:
-    res = search_trusted(query, Category(category), qty, unit, use_cache=not fresh)
+def search_offers(query: str, category: str, qty: float = 1, unit: str = "ცალი", fresh: bool = False,
+                  deep: bool = False) -> dict:
+    res = search_trusted(query, Category(category), qty, unit, use_cache=not fresh, deep=deep)
     return {"products": [_product(p) for p in res.products], "blocked": [_product(p) for p in res.blocked],
             "coverage": res.coverage, "stale": res.stale, "note_ka": res.note_ka, "pages_read": res.pages_read,
             "errors": res.errors[:10]}

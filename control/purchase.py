@@ -93,6 +93,7 @@ class Purchase(BaseModel):
     mandate_hash: str | None = None
     solana_signature: str | None = None
     note: str = ""
+    alternatives_ka: str = ""          # the other options Tamara found (for the approver's context)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     @property
@@ -243,7 +244,21 @@ def _basket_text(p: Purchase) -> str:
     for o in p.orders:
         out.append(f"🏪 {o.supplier_name}: {o.amount:.2f} ₾ (მიტანა {o.delivery_fee:.2f} ₾)")
         for l in o.lines:
-            out.append(f"   • {l.title} — {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾")
+            out.append(f"   • {l.title} — {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾\n     🔗 {unquote(l.url)}")
+    return "\n".join(out)
+
+
+def _alternatives_text(chosen: Basket, alternatives: list[Basket], products: dict[str, Product]) -> str:
+    out = []
+    for b in alternatives:
+        if b.id == chosen.id:
+            continue
+        diff = b.total_gel - chosen.total_gel
+        out.append(f"#{b.rank} — {b.total_gel:.2f} ₾ ({'+' if diff >= 0 else ''}{diff:.2f} ₾), "
+                   f"{b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე")
+        for l in b.lines:
+            title = products[l.product_id].title_ka if l.product_id in products else l.item
+            out.append(f"   • {title[:70]} — {l.unit_price:.2f} ₾\n     🔗 {unquote(l.url)}")
     return "\n".join(out)
 
 
@@ -252,15 +267,18 @@ def _approval_request(p: Purchase, st: Step) -> Reply:
     chain = " → ".join(f"{'✅' if s.status == 'approved' else '⏳'} {s.approver_name}" for s in p.steps)
     text = (f"🔐 დასამტკიცებელია ({st.approver_name}) · ნაბიჯი {idx + 1}/{len(p.steps)}\n"
             f"მიზეზი: {st.reason}\nმომთხოვნი: {p.requester}\n\n{_basket_text(p)}\n\n"
-            f"ჯაჭვი: {chain}\n{p.basket.note_ka}")
+            f"ჯაჭვი: {chain}\n{p.basket.note_ka}"
+            + (f"\n\n📋 თამარას სხვა ვარიანტები:\n{p.alternatives_ka}" if p.alternatives_ka else ""))
     return Reply(text, kind="approval", to=st.telegram_chat_id or _approver_chat(), buttons=[[
         Button(f"✅ ვამტკიცებ ({st.approver_name})"[:40], f"appr:{p.id}:{idx}:y"),
         Button("❌ უარი", f"appr:{p.id}:{idx}:n")]])
 
 
 def start(session_id: str, chat: str, company_id: str, requester: str, basket: Basket,
-          products: dict[str, Product], notify=lambda r: None, db_path: Path = DB_PATH) -> tuple[Purchase, list[Reply]]:
+          products: dict[str, Product], notify=lambda r: None, db_path: Path = DB_PATH,
+          alternatives: list[Basket] | None = None) -> tuple[Purchase, list[Reply]]:
     p, problems = build_purchase(session_id, chat, company_id, requester, basket, products, db_path)
+    p.alternatives_ka = _alternatives_text(basket, alternatives or [], products)
     audit.log(requester, "basket.chosen", {"purchase_id": p.id, "basket_id": basket.id, "total": p.total,
                                            "hash": basket.price_snapshot_hash}, db_path=db_path)
     if problems:

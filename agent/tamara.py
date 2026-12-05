@@ -179,7 +179,8 @@ class Tamara:
             notify(Reply(f"✅ არჩეულია ვარიანტი #{b.rank} — {b.total_gel:.2f} ₾. ვამოწმებ ლიმიტებს და "
                          f"დასტურის წესებს…", kind="progress"))
             from control import purchase as control
-            pur, replies = control.start(s.id, s.chat, s.company_id, s.requester, b, products, notify, self.db_path)
+            pur, replies = control.start(s.id, s.chat, s.company_id, s.requester, b, products, notify, self.db_path,
+                                         alternatives=s.baskets)
             s.purchase_id = pur.id
             s.log(f"🧾 შესყიდვა {pur.id}: {pur.status}")
             store.save(s, db_path=self.db_path)
@@ -195,6 +196,27 @@ class Tamara:
                           f"პლატფორმის „სანდო მაღაზიების“ გვერდზეც გამოჩნდება.\nგინდათ, ახლავე ხელახლა "
                           f"მოვძებნო, რომ ამ მაღაზიის ფასიც შევადარო?",
                           buttons=[[Button("🔄 ხელახლა ძებნა", "research"), Button("არა, მადლობა", "noop")]])]
+        if kind == "more":
+            if s.state not in ("presented",) or not s.items:
+                return [Reply("ეს ძებნა უკვე დასრულებულია — ახალი მოთხოვნისთვის მომწერეთ 🙏")]
+            sig = lambda b: frozenset((l.product_id, l.qty) for l in b.lines)  # noqa: E731
+            before = {sig(b) for b in s.baskets}
+            s.deep_search = True
+            notify(Reply("🔎 ვაგრძელებ ძებნას: ვეძებ უფრო ფართოდ (მეტი გვერდი, მსგავსი მოდელები, სხვა ბრენდები) "
+                         "ყველა სანდო მაღაზიაში…", kind="progress"))
+            try:
+                self._search(s, notify)
+                self._build(s)
+            finally:
+                s.deep_search = False
+            n_offers = sum(len(v) for v in s.offers.values())
+            s.log(f"🔎 გაგრძელებული ძებნა: {n_offers} შეთავაზება, {len(s.baskets)} ვარიანტი")
+            new = sum(sig(b) not in before for b in s.baskets)
+            _, reply = self._present(s, f"გაგრძელებული ძებნის შემდეგ სულ {n_offers} შეთავაზება შევადარე"
+                                        + (f"; {new} ვარიანტი ახალია." if new else "; იაფი ვარიანტი ვერ ვიპოვე — "
+                                           "წინა ვარიანტები ისევ საუკეთესოა."))
+            store.save(s, db_path=self.db_path)
+            return [reply] if reply else [Reply("ახალი შეთავაზება ვერ ვიპოვე 🙏")]
         if kind == "research":
             s.state, s.baskets, s.fresh_search = "searching", [], True
             return self._run(s, "მონაცემები შეიცვალა (ფასი შეიცვალა ან სანდო სიაში მაღაზია დაემატა). გაიმეორე ძებნა "
@@ -351,7 +373,8 @@ class Tamara:
 
         def one(i: int):
             it = s.items[i]
-            extra = {"use_cache": False} if s.fresh_search else {}
+            extra = ({"use_cache": False, "deep": True} if s.deep_search else
+                     {"use_cache": False} if s.fresh_search else {})
             res = self.search_fn(it.query, it.category, it.qty or 1, it.unit or "ცალი", db_path=self.db_path, **extra)
             offers = [p for p in res.products if not p.quarantined]
             want = "; ".join(x for x in (it.variant if it.variant != ANY else "",
@@ -362,6 +385,9 @@ class Tamara:
             done = list(pool.map(one, range(len(s.items))))
         summary = []
         for i, res, offers in done:
+            if s.deep_search:                            # keep what was already found, add the new offers
+                known = {p.id for p in offers}
+                offers = offers + [p for p in s.offers.get(i, []) if p.id not in known]
             s.offers[i], s.coverage[i] = offers, res.coverage
             s.blocked[i] = [{"title": b.title_ka, "note": b.firewall_note or "", "supplier_id": b.supplier_id}
                             for b in getattr(res, "blocked", [])]
@@ -465,7 +491,11 @@ class Tamara:
             img = p.characteristics.get("image_url") if p else None
             if img and not re.search(r"broken|no-?image|placeholder", img, re.I):
                 photos.append((img, f"{l.item} — {sups[l.supplier_id].name}, {l.unit_price:.2f} ₾"))
+        if len(s.baskets) < 3:
+            text.append(f"\nℹ️ სანდო მაღაზიებში მხოლოდ {len(s.baskets)} განსხვავებული ვარიანტი მოიძებნა. "
+                        "„🔎 განაგრძე ძებნა“ — მოვძებნი უფრო ფართოდ (მეტი გვერდი, მსგავსი მოდელები).")
         buttons = [[Button(f"✅ ვარიანტი #{b.rank} — {b.total_gel:.2f} ₾", f"choose:{b.id}")] for b in s.baskets]
+        buttons.append([Button("🔎 განაგრძე ძებნა", "more")])
         if cand_buttons:
             buttons.append(cand_buttons[:3])
         s.state = "presented"

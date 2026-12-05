@@ -76,6 +76,7 @@ class Session(BaseModel):
     chat: str = ""                     # channel address (Telegram chat id) for later notifications
     purchase_id: str | None = None
     fresh_search: bool = False         # bypass the 6h cache (after a price change)
+    deep_search: bool = False          # "🔎 განაგრძე ძებნა": wider fresh search, offers are merged
     state: str = "new"                 # new | clarifying | searching | presented | chosen
     items: list[DraftItem] = Field(default_factory=list)
     questions: list[Question] = Field(default_factory=list)

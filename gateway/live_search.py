@@ -41,6 +41,7 @@ CANDIDATE_MIN_SAVING_PCT = 10.0
 CANDIDATE_MAX_SAVING_PCT = 70.0   # "too good to be true" -> suspicious, not suggested
 MAX_PAGES = 8            # candidates (open web)
 PAGES_PER_SHOP = 3       # trusted search: pages read per shop
+DEEP_PAGES_PER_SHOP = 6  # "🔎 განაგრძე ძებნა": a wider, fresh search
 SEARCH_CONCURRENCY = 8   # parallel per-shop searches
 
 EXTRA_SCHEMA = """
@@ -189,13 +190,16 @@ def gemini_extractor(query: str, page: PageData) -> list[dict]:
     return parse_json_items(r.text or "")
 
 
-def _find_prompt(query: str, qty: float, unit: str, domains: list[str] | None, exclude: list[str] | None) -> str:
+def _find_prompt(query: str, qty: float, unit: str, domains: list[str] | None, exclude: list[str] | None,
+                 deep: bool = False) -> str:
     where = (f"ONLY on these Georgian online shops: {', '.join(domains)}"
              if domains else
              "on Georgian online shops (.ge), but NOT on: " + ", ".join(exclude or []))
     return (f"Find product pages selling \"{query}\" (needed: {qty} {unit}) {where}. "
             "Search each shop. Look FIRST for discounted / sale / promo offers (ფასდაკლება, აქცია, sale), "
-            "then regular offers. List the product pages you found with their prices.")
+            "then regular offers. List the product pages you found with their prices."
+            + (" Search WIDER: also similar models, other brands and other product pages of the same kind; "
+               "list as many different product pages as you can (up to 6 per shop)." if deep else ""))
 
 
 # ------------------------------------------------------------------ pipeline
@@ -299,12 +303,12 @@ def _cache_payload(raw: str) -> tuple[list[str], dict[str, str]]:
 
 
 def _search_each_shop(query: str, qty: float, unit: str, by_domain: dict[str, Supplier],
-                      finder: Finder) -> tuple[dict[str, list[str]], dict[str, str]]:
+                      finder: Finder, deep: bool = False) -> tuple[dict[str, list[str]], dict[str, str]]:
     """One search per trusted shop, in parallel -> every shop of the category is checked."""
     def one(dom: str) -> tuple[str, list[str] | None]:
         try:
-            urls = finder(_find_prompt(query, qty, unit, [dom], None))
-            return dom, [u for u in urls if domain_of(u) == dom][:PAGES_PER_SHOP]
+            urls = finder(_find_prompt(query, qty, unit, [dom], None, deep))
+            return dom, [u for u in urls if domain_of(u) == dom][:DEEP_PAGES_PER_SHOP if deep else PAGES_PER_SHOP]
         except Exception:
             return dom, None
 
@@ -317,7 +321,7 @@ def _search_each_shop(query: str, qty: float, unit: str, by_domain: dict[str, Su
 def _search_trusted_raw(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
                    finder: Finder | None = None, reader: PageReader | None = None,
                    extractor: Extractor | None = None,
-                   db_path: Path = DB_PATH, use_cache: bool = True) -> SearchResult:
+                   db_path: Path = DB_PATH, use_cache: bool = True, deep: bool = False) -> SearchResult:
     """Search EVERY trusted shop of this category (and only those), read real pages,
     keep page-proven offers. `coverage` says what happened in each shop."""
     conn = _db(db_path)
@@ -339,7 +343,7 @@ def _search_trusted_raw(query: str, category: Category, qty: float = 1, unit: st
     try:
         if not by_domain:
             raise RuntimeError("ამ კატეგორიაში სანდო მაღაზია არ არის")
-        urls_by_dom, search_errors = _search_each_shop(query, qty, unit, by_domain, finder or gemini_finder)
+        urls_by_dom, search_errors = _search_each_shop(query, qty, unit, by_domain, finder or gemini_finder, deep)
         all_urls = [u for d in sorted(urls_by_dom) for u in urls_by_dom[d]]
         pages = (reader or read_pages)(all_urls) if all_urls else []
         pages_read = sum(p.ok for p in pages)
@@ -401,11 +405,12 @@ def _search_trusted_raw(query: str, category: Category, qty: float = 1, unit: st
 def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
                    finder: Finder | None = None, reader: PageReader | None = None,
                    extractor: Extractor | None = None, db_path: Path = DB_PATH, use_cache: bool = True,
-                   classifier=None) -> SearchResult:
+                   classifier=None, deep: bool = False) -> SearchResult:
     """Live search + the deliberate TEST injection fixtures of this category, all through the firewall.
     Quarantined products are returned separately in `blocked` and never reach the optimizer."""
     from gateway import firewall
-    res = _search_trusted_raw(query, category, qty, unit, finder, reader, extractor, db_path, use_cache)
+    res = _search_trusted_raw(query, category, qty, unit, finder, reader, extractor, db_path,
+                              use_cache and not deep, deep)
     trusted = {s.id for s in get_suppliers(db_path)}
     fixtures = [p for p in _local_match(get_products(db_path, category), query)
                 if p.id.startswith("TEST-") and p.supplier_id in trusted and p.id not in {x.id for x in res.products}]
