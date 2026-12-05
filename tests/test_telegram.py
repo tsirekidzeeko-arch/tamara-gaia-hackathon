@@ -71,3 +71,18 @@ def test_platform_button_only_on_alternatives():
     assert kb.inline_keyboard[-1][0].url == "https://t.example"
     assert all(b.url is None for row in keyboard(Reply("x", buttons=[[Button("a", "b")]]), "https://t.example")
                .inline_keyboard for b in row)
+
+
+def test_platform_text_is_full_with_skipped_note_telegram_is_compact():
+    from gateway.optimizer import analysis_ka, skipped_note_ka
+    baskets, parts = _three_options()
+    cov = {"A4 ქაღალდი": {"ShopA": "✅ 1", "ShopD": "⚠️ საიტი არ გაიხსნა"}}
+    assert skipped_note_ka(cov) == "📝 შენიშვნა: ვერ შემოწმდა — ShopD (საიტი არ გაიხსნა)"
+    assert "₾/ფურცელი" not in parts[1]                                   # Telegram: compact
+    from gateway.optimizer import ItemRequest
+    from tests.test_optimizer import prod, sup
+    items = [ItemRequest("ქაღალდი", 10, "შეკვრა", [prod("a", "A", 8.6, "ქაღალდი A4 500 ფურცელი", unit="შეკვრა")])]
+    from gateway.optimizer import build_alternatives
+    b, m = build_alternatives(items, {"A": sup("A")})
+    text = analysis_ka(items, cov, b, {"A": sup("A")}, m)
+    assert "₾/ფურცელი" in text and text.endswith("ShopD (საიტი არ გაიხსნა)")   # platform: full + footnote

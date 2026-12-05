@@ -351,8 +351,9 @@ def summary_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]], su
     return "\n".join(out)
 
 
-def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier]) -> str:
-    """One alternative, compact: total, then per shop the delivery and each product line with its link."""
+def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier], full: bool = False) -> str:
+    """One alternative, compact: total, then per shop the delivery and each product line with its link.
+    full=True (platform) also shows the comparable unit price."""
     out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ მიტანის ჩათვლით"
            f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე, ≈{b.co2_kg:g} კგ CO₂)"
            + (f" · 🌱 {len(b.eco)} ეკო" if b.eco else "")]
@@ -361,7 +362,9 @@ def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplie
                    + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾") + f", {d.days} დღე")
         for l in (x for x in b.lines if x.supplier_id == d.supplier_id):
             p = by_id.get(l.product_id)
+            up = unit_price_ka(p) if (p and full) else ""
             out.append(f"   • {p.title_ka if p else l.item} — {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾"
+                       + (f" ({up})" if up else "")
                        + (discount_label(p) if p else "")
                        + (f" 🌱 {b.eco[l.product_id]}" if l.product_id in b.eco else "")
                        + f"\n     🔗 {unquote(l.url)}")
@@ -370,9 +373,18 @@ def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplie
     return "\n".join(out)
 
 
+def skipped_note_ka(coverage: dict[str, dict[str, str]]) -> str:
+    """Platform-only footnote: shops that could not be checked (site did not open / search error)."""
+    skipped = {name: v.replace("⚠️", "").strip() for cov in coverage.values() for name, v in cov.items()
+               if v.startswith("⚠️")}
+    return ("📝 შენიშვნა: ვერ შემოწმდა — " + ", ".join(f"{n} ({why})" for n, why in sorted(skipped.items()))
+            if skipped else "")
+
+
 def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
                 baskets: list[Basket], suppliers: dict[str, Supplier], missing: list[str]) -> str:
     """Human-readable Georgian summary: where what was found, totals, 3 options."""
     by_id = {p.id: p for it in items for p in it.offers}
+    note = skipped_note_ka(coverage)
     return "\n\n".join([summary_ka(items, coverage, suppliers, missing)]
-                       + [basket_ka(b, by_id, suppliers) for b in baskets])
+                       + [basket_ka(b, by_id, suppliers, full=True) for b in baskets] + ([note] if note else []))

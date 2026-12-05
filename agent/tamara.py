@@ -20,7 +20,7 @@ from agent.llm import LLM, GeminiLLM, small_json
 from agent.session import ANY, LABELS, MANUAL, STANDARD, Button, DraftItem, Question, Reply, Session
 from gateway.catalog import add_trusted_from_candidate, get_suppliers, load_company
 from gateway.live_search import SearchResult, search_candidates, search_trusted
-from gateway.optimizer import ItemRequest, summary_ka, basket_ka, build_alternatives
+from gateway.optimizer import ItemRequest, basket_ka, build_alternatives, skipped_note_ka, summary_ka
 from shared import config
 from shared.config import DB_PATH
 from shared.schemas import BLOCKED_KEYWORDS, CATEGORY_KA, Category, Product, parse_category
@@ -502,7 +502,12 @@ class Tamara:
             buttons.append(cand_buttons[:3])
         s.state = "presented"
         s.log("📋 3 ვარიანტი წარდგენილია")
-        return {"shown": len(s.baskets)}, Reply("\n\n".join(parts), buttons=buttons, photos=photos,
+        # platform: the full picture (unit prices + a footnote on shops that could not be checked);
+        # Telegram: the compact separate messages in `parts`
+        note = skipped_note_ka(coverage)
+        full = ([parts[0]] + [basket_ka(b, by_id, sups, full=True) for b in s.baskets] + [parts[-1]]
+                + ([note] if note else []))
+        return {"shown": len(s.baskets)}, Reply("\n\n".join(full), buttons=buttons, photos=photos,
                                                 kind="alternatives", parts=parts)
 
     @staticmethod
