@@ -470,14 +470,8 @@ def page_settings() -> None:
         if up and st.button("ჩატვირთვა"):
             tmp = DATA_DIR / "suppliers_upload.csv"
             tmp.write_bytes(up.getvalue())
-            keep = [s for s in catalog.get_suppliers(trusted_only=False) if s.source.value == "open_search"]
             try:
                 n, _ = catalog.import_csv(tmp)
-                conn = catalog.connect()
-                with conn:                         # shops added from open search stay trusted
-                    conn.executemany("INSERT OR REPLACE INTO suppliers VALUES (?,?,?)",
-                                     [(s.id, s.model_dump_json(), int(s.trusted)) for s in keep])
-                conn.close()
                 tmp.replace(DATA_DIR / "suppliers.csv")
                 audit.log(who(), "suppliers.imported", {"count": n})
                 st.success(f"✅ ჩაიტვირთა {n} მაღაზია")

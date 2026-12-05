@@ -196,3 +196,11 @@ def test_brand_asked_only_when_it_matters_and_manual_answer(db):
     assert "ჩაწერეთ" in prompt[0].text and s.awaiting_answer == qty_q.id
     out = t.handle_text(s, "3 კგ")                                     # typed answer -> all answered -> LLM turn
     assert qty_q.answer == "3 კგ" and out[-1].text == "მადლობა"
+
+
+def test_gateway_mcp_server_exposes_tools():
+    from agent import mcp_client
+    tools = mcp_client.list_tools()
+    for t in ("search_offers", "search_candidates", "add_trusted_supplier", "revalidate_basket", "checkout",
+              "get_order", "request_refund", "merchant_profile", "firewall_stats"):
+        assert t in tools

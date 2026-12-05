@@ -21,6 +21,7 @@ from agent.session import ANY, LABELS, MANUAL, STANDARD, Button, DraftItem, Ques
 from gateway.catalog import add_trusted_from_candidate, get_suppliers, load_company
 from gateway.live_search import SearchResult, search_candidates, search_trusted
 from gateway.optimizer import ItemRequest, analysis_ka, build_alternatives
+from shared import config
 from shared.config import DB_PATH
 from shared.schemas import BLOCKED_KEYWORDS, CATEGORY_KA, Category, Product, parse_category
 
@@ -110,12 +111,18 @@ def _default_variant_filter(variant: str, products: list[Product]) -> list[Produ
 
 class Tamara:
     def __init__(self, llm: LLM | None = None,
-                 search_fn: Callable[..., SearchResult] = search_trusted,
+                 search_fn: Callable[..., SearchResult] | None = None,
                  candidates_fn: Callable[..., list[dict]] | None = search_candidates,
                  variant_filter: Callable[[str, list[Product]], list[Product]] = _default_variant_filter,
                  db_path=DB_PATH):
         self.llm = llm or GeminiLLM()
-        self.search_fn = search_fn
+        if search_fn is None and config.get("TAMARA_GATEWAY", "mcp") == "mcp":
+            # default: talk to the Merchant Gateway over MCP (gateway/mcp_server.py), like any MCP agent
+            from agent import mcp_client
+            search_fn = mcp_client.search_offers
+            if candidates_fn is search_candidates:
+                candidates_fn = mcp_client.search_candidates
+        self.search_fn = search_fn or search_trusted
         self.candidates_fn = candidates_fn
         self.variant_filter = variant_filter
         self.db_path = db_path

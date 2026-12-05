@@ -118,11 +118,14 @@ def import_csv(suppliers_csv: Path = DATA_DIR / "suppliers.csv",
     suppliers = read_suppliers(suppliers_csv)
     products = read_products(catalog_csv, {s.id for s in suppliers}) if catalog_csv.exists() else []
     conn = connect(db_path)
+    ids = {s.id for s in suppliers}
+    kept = [x for x in (Supplier.model_validate_json(r[0]) for r in conn.execute("SELECT data FROM suppliers"))
+            if x.source.value == "open_search" and x.id not in ids]   # shops a human added from open search stay
     with conn:
         conn.execute("DELETE FROM products")
         conn.execute("DELETE FROM suppliers")
         conn.executemany("INSERT INTO suppliers VALUES (?,?,?)",
-                         [(s.id, s.model_dump_json(), int(s.trusted)) for s in suppliers])
+                         [(s.id, s.model_dump_json(), int(s.trusted)) for s in suppliers + kept])
         conn.executemany("INSERT INTO products VALUES (?,?,?,?,?)",
                          [(p.id, p.supplier_id, p.category.value, int(p.quarantined), p.model_dump_json())
                           for p in products])
