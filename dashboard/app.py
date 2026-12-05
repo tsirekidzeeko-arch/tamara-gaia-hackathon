@@ -7,6 +7,7 @@ Run: uv run streamlit run dashboard/app.py
 """
 from __future__ import annotations
 
+import html
 import io
 import json
 import sys
@@ -38,16 +39,78 @@ ASSETS = Path(__file__).resolve().parent / "assets"
 SLOGAN = "Tamara — Your AI Shopping Queen 👑"
 st.set_page_config(page_title="Tamara — Your AI Shopping Queen", page_icon=str(ASSETS / "avatar.png"), layout="wide")
 st.markdown("""<style>
-.block-container{padding-top:1.4rem}
-h1,h2,h3{color:#3a1450}
-[data-testid="stSidebar"]{background:#fbf5ea}
-.slogan{color:#3a1450;font-weight:600;font-size:1.05rem;margin:-4px 0 6px}
-.card{border:1px solid #e6e6e6;border-radius:12px;padding:12px 16px;margin:6px 0;background:#fff}
-.me{background:#eef6ff;border-color:#cfe3ff}
-.prog{color:#666;font-size:.92rem}
-.badge{display:inline-block;padding:2px 10px;border-radius:12px;font-size:.82rem;background:#eee;margin-right:4px}
-.ok{background:#d9f7e3}.warn{background:#fff3cd}.bad{background:#fde2e1}
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;600;700&family=Noto+Serif+Georgian:wght@600;700&display=swap');
+:root{--plum:#3a1450;--plum2:#6b2a6e;--gold:#e8a820;--gold2:#f6c95b;--cream:#fffaf1;--ink:#2a1430;--line:#eee3d3}
+html,body,[class*="css"],.stMarkdown,button,input,textarea{font-family:'Noto Sans Georgian',system-ui,sans-serif!important}
+.stApp{background:radial-gradient(1200px 500px at 90% -10%,#fff1d6 0%,transparent 60%),var(--cream)}
+.block-container{padding-top:1.2rem;max-width:1180px}
+h1,h2,h3{color:var(--plum);font-family:'Noto Serif Georgian',serif!important;letter-spacing:.2px}
+[data-testid="stHeader"]{background:transparent}
+/* hero */
+.hero{position:relative;overflow:hidden;border-radius:22px;padding:26px 30px;margin:4px 0 18px;
+ background:linear-gradient(120deg,var(--plum) 0%,#5a1f63 55%,#8a3a7a 100%);color:#fff;box-shadow:0 12px 30px rgba(58,20,80,.25)}
+.hero:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;
+ background:radial-gradient(circle,rgba(246,201,91,.55),rgba(246,201,91,0) 70%)}
+.hero h1{color:#fff!important;margin:0;font-size:2rem;line-height:1.25}
+.hero p{margin:.35rem 0 0;color:#f3e6f5;font-size:1rem;max-width:760px}
+.hero .crown{color:var(--gold2)}
+/* sidebar */
+[data-testid="stSidebar"]{background:linear-gradient(180deg,#fff 0%,#fbf3e4 100%);border-right:1px solid var(--line)}
+[data-testid="stSidebar"] img{border-radius:16px;box-shadow:0 6px 18px rgba(58,20,80,.12)}
+.slogan{color:var(--plum);font-weight:700;font-size:1.02rem;margin:8px 0 2px}
+[data-testid="stSidebar"] [role="radiogroup"]{gap:4px;width:100%}
+[data-testid="stSidebar"] .stRadio,[data-testid="stSidebar"] .stRadio>div,[data-testid="stSidebar"] .stRadio [role="radiogroup"]>*{width:100%!important}
+h3{font-size:1.3rem!important}
+[data-testid="stSidebar"] [role="radiogroup"] label{width:100%;display:flex!important;box-sizing:border-box;padding:9px 12px;border-radius:12px;transition:all .15s;margin:0}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#f4e8f2}
+[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"]{background:linear-gradient(90deg,var(--plum),var(--plum2));color:#fff}
+[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"] *{color:#fff!important}
+[data-testid="stSidebar"] [role="radiogroup"] label>div>div:first-child{display:none}
+[data-testid="stSidebar"] [role="radiogroup"] label p{font-size:.98rem;font-weight:500}
+.side-chip{display:block;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0;font-size:.85rem;color:var(--ink)}
+/* buttons */
+.stButton>button,.stDownloadButton>button,.stLinkButton>a,[data-testid="stFormSubmitButton"]>button{border-radius:12px!important;
+ border:1px solid #d9c3dd!important;color:var(--plum)!important;background:#fff!important;font-weight:600;transition:all .15s;min-height:42px}
+.stButton>button:hover,.stDownloadButton>button:hover{border-color:var(--plum2)!important;background:#faf2fa!important;transform:translateY(-1px);box-shadow:0 4px 12px rgba(58,20,80,.12)}
+.stButton>button[kind="primary"],[data-testid="stFormSubmitButton"]>button[kind="primary"]{background:linear-gradient(90deg,var(--gold),var(--gold2))!important;
+ color:#3a1450!important;border:none!important;box-shadow:0 6px 16px rgba(232,168,32,.35)}
+/* cards */
+[data-testid="stVerticalBlockBorderWrapper"]:has(>div>[data-testid="stVerticalBlock"]){border-radius:18px!important}
+div[data-testid="stVerticalBlockBorderWrapper"]{background:#fff;border-color:var(--line)!important;box-shadow:0 4px 18px rgba(58,20,80,.06)}
+[data-testid="stExpander"]{background:#fff;border-radius:16px;border:1px solid var(--line);box-shadow:0 4px 18px rgba(58,20,80,.05)}
+[data-testid="stMetric"]{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 18px;box-shadow:0 4px 14px rgba(58,20,80,.06)}
+[data-testid="stMetricValue"]{color:var(--plum);font-weight:700}
+[data-testid="stDataFrame"]{border-radius:14px;overflow:hidden}
+.stTabs [data-baseweb="tab-list"]{gap:6px}
+.stTabs [data-baseweb="tab"]{background:#fff;border:1px solid var(--line);border-radius:12px 12px 0 0;padding:8px 14px}
+.stTabs [aria-selected="true"]{background:#f6ecf5;color:var(--plum)}
+/* chat */
+.me{margin:10px 0 10px auto;max-width:78%;background:linear-gradient(120deg,var(--plum),var(--plum2));color:#fff;
+ padding:12px 16px;border-radius:18px 18px 4px 18px;box-shadow:0 6px 16px rgba(58,20,80,.2);width:fit-content}
+.prog{color:#7a5a80;font-size:.92rem;background:#fff6e3;border:1px dashed var(--gold2);padding:8px 12px;border-radius:12px;margin:6px 0;width:fit-content}
+.who{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--plum);margin-bottom:4px}
+.who img{width:30px;height:30px;border-radius:50%;object-fit:cover;border:2px solid var(--gold2)}
+[data-testid="stChatInput"]{border-radius:16px!important;border:1.5px solid #d9c3dd!important;box-shadow:0 8px 24px rgba(58,20,80,.10)}
+/* badges */
+.badge{display:inline-block;padding:3px 12px;border-radius:999px;font-size:.82rem;background:#f1eaf3;color:var(--plum);margin-right:4px;font-weight:600}
+.ok{background:#dcf5e5;color:#13643a}.warn{background:#fff1cc;color:#7a5200}.bad{background:#fde2e1;color:#9b1c1c}
+.feature{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;height:100%;box-shadow:0 4px 14px rgba(58,20,80,.05)}
+.feature b{color:var(--plum)}
+footer{visibility:hidden}
 </style>""", unsafe_allow_html=True)
+
+
+def avatar_b64() -> str:
+    import base64
+    return base64.b64encode((ASSETS / "avatar.png").read_bytes()).decode()
+
+
+AVATAR = avatar_b64()
+
+
+def hero(title: str, sub: str = "") -> None:
+    st.markdown(f'<div class="hero"><h1>{title}</h1>' + (f"<p>{sub}</p>" if sub else "") + "</div>",
+                unsafe_allow_html=True)
 
 STATUS_KA = {
     "CREATED": "შექმნილი", "AWAITING_APPROVAL": "⏳ ელოდება დასტურს", "APPROVED": "✅ დადასტურებული",
@@ -186,14 +249,16 @@ PAGES = ["💬 ახალი მოთხოვნა", "✅ დასტუ�
 with st.sidebar:
     st.image(str(ASSETS / "logo.jpg"), width="stretch")
     st.markdown(f'<div class="slogan">{SLOGAN}</div>', unsafe_allow_html=True)
-    st.caption("შესყიდვების AI აგენტი ქართული კომპანიებისთვის")
+    st.caption("Find. Compare. Buy Smarter.")
     page = st.radio("გვერდი", PAGES, label_visibility="collapsed")
     st.text_input("თქვენი სახელი", key="user_name", placeholder="თანამშრომელი")
     company = catalog.load_company()
-    st.caption(f"კომპანია: **{company.name}**")
     v = flitt.vault()
-    st.caption("💳 გადახდა: " + ("Flitt sandbox (TBC) — ბარათი " + (v.get("masked_card") or "")
-                                if v.get("rectoken") else "MOCK TBC (ბარათი ჯერ არ არის მიბმული)"))
+    st.markdown(f'<span class="side-chip">🏢 {company.name}</span>'
+                f'<span class="side-chip">💳 ' + (f'Flitt sandbox (TBC) · {(v.get("masked_card") or "")[-4:]}'
+                                                 if v.get("rectoken") else "MOCK TBC") + '</span>'
+                '<span class="side-chip">🧪 მხოლოდ sandbox — ნამდვილი ფული არ მოძრაობს</span>',
+                unsafe_allow_html=True)
 
 
 # ================================================================== 1. new request (chat with Tamara)
@@ -214,6 +279,8 @@ def render_reply(r: Reply, key: str, sid: str, s: Session | None = None) -> None
         st.markdown(f'<div class="prog">⏳ {r.text}</div>', unsafe_allow_html=True)
         return
     with st.container(border=True):
+        st.markdown(f'<div class="who"><img src="data:image/png;base64,{AVATAR}">თამარა</div>',
+                    unsafe_allow_html=True)
         if r.to and r.to != "dashboard":
             st.caption("📨 გაეგზავნა დამდასტურებელს / ბუღალტერს (Telegram)")
         imgs = [(u, c) for u, c in r.photos if u][:6]
@@ -270,15 +337,29 @@ def new_session() -> Session:
 
 
 def page_request() -> None:
-    st.title("💬 ახალი მოთხოვნა")
-    st.caption("ჩაწერეთ, რა გჭირდებათ და რამდენი — ბიუჯეტი არ არის საჭირო. თამარა ეძებს მხოლოდ სანდო მაღაზიებში, "
-               "აჩვენებს 3 ყველაზე იაფ ვარიანტს მიტანის ჩათვლით და მანდატის ფარგლებში თვითონ იხდის (sandbox).")
+    hero("💬 ახალი მოთხოვნა <span class='crown'>👑</span>", "მომწერეთ, რა სჭირდება ოფისს — თამარა იპოვის, შეადარებს და მანდატის ფარგლებში თვითონ იყიდის.")
     c1, c2 = st.columns([2, 5])
     if c1.button("🆕 ახალი მოთხოვნა", width="stretch") or "sid" not in st.session_state:
         new_session()
         st.rerun()
-    c2.caption("მაგალითი: „10 შეკვრა A4 ქაღალდი, 2 კგ ყავა, 5 რულონი ტუალეტის ქაღალდი, 1 ცოცხი“")
+    c2.caption("ბიუჯეტი არ არის საჭირო — მხოლოდ რა და რამდენი. თამარა ეძებს მხოლოდ სანდო მაღაზიებში.")
     sid = st.session_state["sid"]
+    if not run_of(sid)["log"]:
+        f1, f2, f3 = st.columns(3)
+        f1.markdown('<div class="feature">🔎 <b>იპოვის</b><br>ცოცხლად ეძებს 25 სანდო ქართულ მაღაზიაში, '
+                    'ფასდაკლებებს პირველ რიგში.</div>', unsafe_allow_html=True)
+        f2.markdown('<div class="feature">⚖️ <b>შეადარებს</b><br>3 ყველაზე იაფი ვარიანტი მიტანის ჩათვლით — '
+                    'ფოტოებით, ბმულებით, დასაბუთებით.</div>', unsafe_allow_html=True)
+        f3.markdown('<div class="feature">🛡️ <b>უსაფრთხოდ იყიდის</b><br>მანდატის ფარგლებში თვითონ იხდის, '
+                    'საჭიროებისას დასტურს ითხოვს.</div>', unsafe_allow_html=True)
+        st.write("")
+        st.caption("სწრაფი მაგალითები:")
+        examples = ["5 რულონი ტუალეტის ქაღალდი, 1 ცოცხი", "10 შეკვრა A4 ქაღალდი, 2 კგ ყავა",
+                    "1 საოფისე სავარძელი"]
+        for col, ex in zip(st.columns(3), examples):
+            if col.button("✨ " + ex, key=f"ex-{ex}", width="stretch"):
+                st.session_state["example"] = ex
+                st.rerun()
 
     @st.fragment(run_every="2s")
     def chat_area():
@@ -287,7 +368,7 @@ def page_request() -> None:
         s = s or store.load(sid)
         for n, (role, item) in enumerate(run["log"]):
             if role == "me":
-                st.markdown(f'<div class="card me">🙋 {item}</div>', unsafe_allow_html=True)
+                st.markdown(f'<div class="me">{html.escape(item)}</div>', unsafe_allow_html=True)
             elif role == "me_button":
                 continue
             else:
@@ -301,6 +382,7 @@ def page_request() -> None:
     chat_area()
     hint = st.session_state.get("manual_for")
     text = st.chat_input(f"✍️ {hint}" if hint else "მაგ.: 2 კგ ყავა, 10 შეკვრა A4 ქაღალდი…")
+    text = text or st.session_state.pop("example", None)
     if text:
         st.session_state["manual_for"] = ""
         run = run_of(sid)
@@ -330,7 +412,7 @@ TABLE_CFG = {"ფოტო": st.column_config.ImageColumn("ფოტო", width=
 
 
 def page_approvals() -> None:
-    st.title("✅ დასტურები")
+    hero("✅ დასტურები", "შესყიდვები, რომლებიც ადამიანის გადაწყვეტილებას ელოდება — კატეგორიის წესის ან ლიმიტის გამო.")
     pending = [p for p in control.all_purchases() if p.status == "AWAITING_APPROVAL"]
     if not pending:
         st.success("დასადასტურებელი არაფერია 🙂")
@@ -356,7 +438,7 @@ def page_approvals() -> None:
 
 # ================================================================== 3. orders
 def page_orders() -> None:
-    st.title("📦 შეკვეთები")
+    hero("📦 შეკვეთები", "ყოველი მაღაზია — ცალკე შეკვეთა, გადახდა, ანგარიშ-ფაქტურა და ზედნადები.")
     ps = control.all_purchases()
     if not ps:
         st.info("ჯერ შესყიდვა არ ყოფილა.")
@@ -438,7 +520,7 @@ def to_excel(df: pd.DataFrame) -> bytes:
 
 
 def page_history() -> None:
-    st.title("📊 ისტორია / ანგარიში")
+    hero("📊 ისტორია / ანგარიში", "ყველა შესყიდვა ერთ ადგილას — ნებისმიერი პერიოდის ანგარიში Excel-ში.")
     today = date.today()
     c1, c2 = st.columns(2)
     start = c1.date_input("დან", today.replace(day=1))
@@ -451,7 +533,9 @@ def page_history() -> None:
     m1.metric("შესყიდვები", df["შესყიდვა"].nunique())
     m2.metric("სულ დახარჯული ₾", f"{df['ჯამი ₾'].sum() + df['მიტანის ფასი ₾'].sum():.2f}")
     m3.metric("მაღაზიები", df["მაღაზია"].nunique())
-    st.bar_chart(df.groupby("კატეგორია (სეგმენტი)")["ჯამი ₾"].sum())
+    st.caption("ხარჯი კატეგორიების მიხედვით, ₾")
+    st.bar_chart(df.groupby("კატეგორია (სეგმენტი)")["ჯამი ₾"].sum(), color="#6b2a6e", horizontal=True,
+                 height=60 + 46 * df["კატეგორია (სეგმენტი)"].nunique())
     st.dataframe(df, column_config={"ბმული": st.column_config.LinkColumn("ბმული", display_text="🔗")},
                  hide_index=True, width="stretch")
     st.download_button("⬇️ Excel-ში ჩამოტვირთვა", to_excel(df), width="content",
@@ -467,7 +551,7 @@ def save_company(data: dict) -> None:
 
 
 def page_settings() -> None:
-    st.title("⚙️ პარამეტრები")
+    hero("⚙️ პარამეტრები", "სანდო მაღაზიები, დასტურის წესები, ლიმიტები და კომპანიის მონაცემები.")
     tabs = st.tabs(["🏪 სანდო მაღაზიები", "🧭 დასტურები და ლიმიტები", "🏢 კომპანია", "💳 გადახდა", "🧪 დემო"])
     raw = yaml.safe_load((DATA_DIR / "companies" / "demo.yaml").read_text(encoding="utf-8"))
 
@@ -482,7 +566,7 @@ def page_settings() -> None:
             "დაამატა": s.added_by, "როდის": s.added_at.astimezone().strftime("%Y-%m-%d %H:%M")} for s in sups]),
             column_config={"საიტი": st.column_config.LinkColumn("საიტი")}, hide_index=True, width="stretch")
         st.subheader("🔎 კანდიდატები (ღია ძებნა — ჯერ არ არის სანდო, მათგან ყიდვა არ შეიძლება)")
-        cands = list_candidates()
+        cands = [c for c in list_candidates() if c.get("saving_pct") is None or c["saving_pct"] <= 70]
         if not cands:
             st.caption("ახალი კანდიდატი არ არის.")
         for c in cands[:20]:
@@ -597,7 +681,7 @@ def page_settings() -> None:
 
 # ================================================================== 6. security
 def page_security() -> None:
-    st.title("🛡️ უსაფრთხოება")
+    hero("🛡️ უსაფრთხოება", "ფაიერვოლი, ხელმოწერილი მანდატები და ლიმიტები — აგენტი ვერასოდეს გადავა ნებადართულს.")
     stats = firewall.stats()
     c1, c2, c3 = st.columns(3)
     c1.metric("დაბლოკილი შეთავაზებები", stats["blocked"])
@@ -623,7 +707,7 @@ def page_security() -> None:
 
 # ================================================================== 7. audit log
 def page_audit() -> None:
-    st.title("📜 ჟურნალი")
+    hero("📜 ჟურნალი", "ყოველი ქმედება ჰეშ-ჯაჭვში და Solana Devnet-ზე — გაყალბება მაშინვე ჩანს.")
     c1, c2 = st.columns(2)
     if c1.button("🔍 ჯაჭვის შემოწმება"):
         v = audit.verify()
