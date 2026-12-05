@@ -148,6 +148,39 @@ def get_products(db_path: Path = DB_PATH, category: Category | None = None) -> l
     return [Product.model_validate_json(r[0]) for r in rows]
 
 
+def add_trusted_from_candidate(candidate_id: str, approved_by: str, db_path: Path = DB_PATH) -> Supplier:
+    """Company user confirmed an open-search candidate -> its shop becomes trusted (audit-logged).
+    From the next search Tamara reads prices there too."""
+    from gateway.live_search import _db as search_db, domain_of
+    from shared import audit
+    from shared.schemas import SupplierSource
+    conn = search_db(db_path)
+    row = conn.execute("SELECT domain, category, url FROM candidates WHERE id=?", (candidate_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise KeyError("კანდიდატი ვერ მოიძებნა")
+    domain, category, _ = row
+    existing = [s for s in get_suppliers(db_path, trusted_only=False) if domain_of(s.website) == domain]
+    if existing:
+        sup = existing[0].model_copy(update={"trusted": True})
+        if Category(category) not in sup.categories:
+            sup.categories.append(Category(category))
+    else:
+        sup = Supplier(id="O-" + domain.replace(".", "-"), name=domain, website=f"https://{domain}",
+                       categories=[Category(category)], trusted=True, source=SupplierSource.open_search,
+                       delivery_fee_gel=DEFAULT_DELIVERY_FEE_GEL, delivery_days=DEFAULT_DELIVERY_DAYS,
+                       added_by=approved_by)
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO suppliers VALUES (?,?,?)", (sup.id, sup.model_dump_json(), 1))
+        conn.execute("UPDATE candidates SET status='approved' WHERE domain=?", (domain,))
+        conn.execute("DELETE FROM search_cache WHERE key LIKE ?", (f"{category}|%",))  # next search includes it
+    conn.close()
+    audit.log(approved_by, "supplier.trusted_added",
+              {"supplier_id": sup.id, "domain": domain, "category": category, "candidate_id": candidate_id},
+              db_path=db_path)
+    return sup
+
+
 def load_company(company_id: str = "demo") -> Company:
     path = DATA_DIR / "companies" / f"{company_id}.yaml"
     return Company.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

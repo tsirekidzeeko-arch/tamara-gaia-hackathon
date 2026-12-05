@@ -145,13 +145,29 @@ def _too_cheap(item: ItemRequest, o: "Option", opts: list["Option"]) -> bool:
     return per_base(o) < SUSPICIOUS_PRICE_RATIO * median
 
 
+def is_discounted(p: Product) -> bool:
+    return bool(p.characteristics.get("old_price_gel"))
+
+
+def discount_label(p: Product) -> str:
+    note = p.characteristics.get("variant_note")
+    warn = f" ⚠️ ზუსტი სახეობა ვერ ვიპოვე — {note}" if note else ""
+    if not is_discounted(p):
+        return warn
+    return warn + f" 🔥 ფასდაკლება -{p.characteristics.get('discount_pct', '?')}% (ძველი ფასი {p.characteristics['old_price_gel']} ₾)"
+
+
+def _discounts(e) -> int:
+    return sum(is_discounted(o.product) for o in e.combo)
+
+
 def options_for(item: ItemRequest) -> list[Option]:
     usable = [p for p in item.offers if p.in_stock and not p.quarantined]
     opts = [Option(item.name, p, item.buy_qty_override.get(p.id) or units_to_buy(item.qty, item.unit, p))
             for p in usable]
     opts = [o for o in opts if o.product.id in item.buy_qty_override or overbuy_ratio(item, o) <= MAX_OVERBUY]
     opts = [o for o in opts if not _too_cheap(item, o, opts)]
-    opts.sort(key=lambda o: o.line_total)
+    opts.sort(key=lambda o: (o.line_total, -is_discounted(o.product)))
     # keep the cheapest few, but make sure every shop's best offer can be combined
     best_per_shop = {}
     for o in opts:
@@ -212,7 +228,7 @@ def build_alternatives(items: list[ItemRequest], suppliers: dict[str, Supplier],
 
     evals = [_evaluate(c, suppliers) for c in itertools.product(*lists)]
     # cheapest first; on (near) equal price fewer shops, then faster delivery win
-    evals.sort(key=lambda e: (e.total, len(e.subtotal_by_shop), e.days))
+    evals.sort(key=lambda e: (e.total, -_discounts(e), len(e.subtotal_by_shop), e.days))
 
     # Pick the cheapest basket, then the cheapest baskets with a DIFFERENT set of shops,
     # so the 3 alternatives are real choices (not the same basket +0.49 ₾).
@@ -236,7 +252,7 @@ def build_alternatives(items: list[ItemRequest], suppliers: dict[str, Supplier],
                 chosen.append(e)
             if len(chosen) == n:
                 break
-        chosen.sort(key=lambda e: (e.total, len(e.subtotal_by_shop), e.days))
+        chosen.sort(key=lambda e: (e.total, -_discounts(e), len(e.subtotal_by_shop), e.days))
 
     baskets = [_to_basket(e, i + 1, suppliers) for i, e in enumerate(chosen)]
     _add_notes(baskets, evals, chosen[0], suppliers, small_difference_pct)
@@ -281,6 +297,7 @@ def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
                 baskets: list[Basket], suppliers: dict[str, Supplier], missing: list[str]) -> str:
     """Human-readable Georgian summary: where what was found, totals, 3 options."""
     out = ["📊 ანალიზი"]
+    by_id = {p.id: p for it in items for p in it.offers}
     for it in items:
         cov = coverage.get(it.name, {})
         found = sum(v.startswith("✅") for v in cov.values())
@@ -290,7 +307,7 @@ def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
             out.append(f"• {it.name} ({it.qty:g} {it.unit}): შემოწმდა {len(cov) or '?'} მაღაზია, "
                        f"შეთავაზება {found or len({x.product.supplier_id for x in opts})}-ში; ყველაზე იაფი — "
                        f"{suppliers[o.product.supplier_id].name}, {o.buy_qty} × {o.product.price_gel:.2f} ₾ "
-                       f"= {o.line_total:.2f} ₾")
+                       f"= {o.line_total:.2f} ₾" + discount_label(o.product))
         else:
             out.append(f"• {it.name}: სანდო მაღაზიებში ვერ მოიძებნა")
     if missing:
@@ -300,7 +317,8 @@ def analysis_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]],
                    f"({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე)")
         for l in b.lines:
             out.append(f"   {l.item}: {suppliers[l.supplier_id].name} — {l.qty:g} × {l.unit_price:.2f} = "
-                       f"{l.line_total:.2f} ₾\n   {unquote(l.url)}")
+                       f"{l.line_total:.2f} ₾" + (discount_label(by_id[l.product_id]) if l.product_id in by_id else "")
+                       + f"\n   {unquote(l.url)}")
         for d in b.delivery:
             out.append(f"   მიტანა ({suppliers[d.supplier_id].name}): "
                        + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾"))

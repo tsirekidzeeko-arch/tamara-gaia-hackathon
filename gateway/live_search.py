@@ -175,7 +175,8 @@ def gemini_extractor(query: str, page: PageData) -> list[dict]:
         f"Wanted product: \"{query}\". Return ONLY the product itself (max 6) — NOT parts, "
         "handles, refills, accessories, toys or unrelated items.\n"
         "Return a JSON array of objects: title (exactly as on the page), price_gel (number as shown; "
-        "if old and new price are shown use the current/new one), unit (selling unit), "
+        "if old and new price are shown use the current/new one), old_price_gel (the crossed-out/previous price "
+        "if the page shows a discount for this product, else null), unit (selling unit), "
         "pack_qty (pieces/kg per selling unit as written, e.g. 6 for '6*1კგ', 48 for '1*48ც'; 1 if single), url (the product's link from LINKS, "
         "or the page URL if this page is the product page), image_url (the product's photo from IMAGES, "
         "matching by alt text or position; empty if unsure), in_stock (true/false).\n"
@@ -192,7 +193,8 @@ def _find_prompt(query: str, qty: float, unit: str, domains: list[str] | None, e
              if domains else
              "on Georgian online shops (.ge), but NOT on: " + ", ".join(exclude or []))
     return (f"Find product pages selling \"{query}\" (needed: {qty} {unit}) {where}. "
-            "Search each shop. List the product pages you found with their prices.")
+            "Search each shop. Look FIRST for discounted / sale / promo offers (ფასდაკლება, აქცია, sale), "
+            "then regular offers. List the product pages you found with their prices.")
 
 
 # ------------------------------------------------------------------ pipeline
@@ -217,6 +219,8 @@ def _extract_verified(query: str, pages: list[PageData], extractor: Extractor,
             url = str(d.get("url") or "")
             d["url"] = url if (url in hrefs and allowed(domain_of(url))) else page.url
             d["price_gel"], d["title"] = price, title
+            old = _price(d.get("old_price_gel"))      # discount only if the old price is on the page too
+            d["old_price_gel"] = old if (old and old > price and text_has_price(page.text, old)) else None
             # photo: only an image that is really on the page; product page -> its og:image
             srcs = {s for _, s in page.images}
             img = str(d.get("image_url") or "")
@@ -237,6 +241,9 @@ def _to_product(d: dict, page: PageData, sup: Supplier, category: Category) -> P
         chars["pack_qty"] = str(d["pack_qty"])
     if d.get("image_url"):
         chars["image_url"] = d["image_url"]
+    if d.get("old_price_gel"):
+        chars["old_price_gel"] = f"{d['old_price_gel']:.2f}"
+        chars["discount_pct"] = f"{100 * (d['old_price_gel'] - d['price_gel']) / d['old_price_gel']:.0f}"
     return Product(
         id="L-" + hashlib.sha1(f"{d['url']}|{d['title']}".encode()).hexdigest()[:12],
         supplier_id=sup.id, title_ka=d["title"][:200], characteristics=chars, category=category,

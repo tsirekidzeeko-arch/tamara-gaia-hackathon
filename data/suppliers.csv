@@ -4,20 +4,23 @@ T02,ორი ნაბიჯი,https://2nabiji.ge/ge/category,food;hygiene;hou
 T03,Carrefour (კარფური),https://carrefour.ge,food;hygiene;household,,,,yes,"MAF Carrefour, საქართველოში 2013 წლიდან"
 T04,Goodwill (გუდვილი),https://www.goodwill.ge/shop/1,food;hygiene;household,,,,yes,დაარსდა 2004 წელს
 T05,Agrohub (აგროჰაბი),https://agrohub.ge/category/top-fasi-s1-c870,food;hygiene;household,,,,yes,ადგილობრივი და ნატურალური პროდუქტები
-T06,ევროპროდუქტი,https://europroduct.ge/products,food;hygiene;household,,,,yes,იმპორტიორი; Valio-ს პირველი მომწოდებელი
+T06,ევროპროდუქტი,https://europroduct.ge/products,food;hygiene;household,6,,1,yes,"v4: 6 ₾ თბილისი, 8 ₾ შემოგარენი; იმავე დღეს 18:00-მდე | იმპორტიორი; Valio-ს პირველი მომწოდებელი"
 T07,ლიბრე,https://libre.ge/,food;hygiene;household,,,,yes,ნიკორა ტრეიდის ბრენდი; საიტი ვერ დადასტურდა
 T08,ზღაპარი,https://online.zgapari.ge/products,food;hygiene;household,,,,yes,საიტი ვერ დადასტურდა
-T09,JYSK (იუსკი),https://jysk.ge,furniture,,,,yes,"დანიური ბრენდი, საქართველოში 2016 წლიდან; ფრანჩაიზი Danish House-ის მფლობელებისაა"
-T10,Embawood (ემბავუდი),https://embawood.ge/ka/products,furniture,,,,yes,"საქართველოში 2007 წლიდან, 24 მაღაზია"
-T11,Comforter (კომფორტერი),https://comforter.ge/ka/products,furniture,,,,yes,15-მდე ბრენდის ავეჯი
-T12,Ashley HomeStore,https://ashleyhome.ge,furniture,,,,yes,ამერიკული ბრენდი Ashley
-T13,Elite (ელიტი),https://ee.ge/aveji-da-dekori-c26,furniture;electronics,,,,yes,ბაზარზე 1996 წლიდან; პრემიუმ ბრენდები
-T14,Domino (დომინო),https://www.domino.com.ge/products/furniture/,furniture;household,,,,yes,"საიტი სხვა წყაროშია მოხსენიებული, ცალკე არ შემიმოწმებია; 2015 წლიდან; 50 000-ზე მეტი დასახელება"
-T15,Gorgia (გორგია),https://gorgia.ge/ka/aveji/,furniture;electronics;household,,,,yes,"ტექნიკა და ნაწილობრივ ავეჯი; 50 000+ დასახელება, 10 ფილიალი 6 ქალაქში; საიტი ცალკე არ შემიმოწმებია"
-T16,სუფთა სახლი (Clean House),https://ch.ge,hygiene;household,,,,yes,210 ფილიალი მთელ საქართველოში; კორპორატიული საიტი: cleanhouse.ge
-T17,Supta.ge,https://supta.ge/ka/products,hygiene;household,,,,yes,მხოლოდ ბიზნესებისთვის: დასუფთავება და ჰიგიენა
-T18,ბიბლუსი (Biblus),https://biblusi.ge/products?category=348&page=1,office,,,,yes,ბაზრის ერთ-ერთი ლიდერი; საიტის მისამართი ცალკე არ შემიმოწმებია
-T19,ორგსერვისი (Orgservice),https://orgservice.ge/ka/products,office,,,,yes,1996 წლიდან; KOH-I-NOOR-ის წარმომადგენელი
-T20,Office1,https://office1.ge/ka/products/2,office;furniture,,,,yes,"საიტი სხვა წყაროშია მოხსენიებული, ცალკე არ შემიმოწმებია"
-T21,Super (სუპერი),https://superstore.ge,household,,,,yes,"2005 წლიდან; 100+ ბრენდი, 20 000+ პროდუქტი; თბილისი, ბათუმი, ქუთაისი, რუსთავი, გორი"
-T22,Manamo Home,https://manamo.ge,household,,,,yes,დეკორი და ავეჯი; რამდენიმე მაღაზია თბილისში
+T09,JYSK (იუსკი),https://jysk.ge,furniture,7,,7,yes,"v4: თბილისი 7 ₾ სადარბაზომდე; ავეჯი 10 დღემდე; აწყობა 100 ₾ (2000 ₾-მდე) | დანიური ბრენდი, საქართველოში 2016 წლიდან; ფრანჩაიზი Danish House-ის მფლობელებისაა"
+T10,Embawood (ემბავუდი),https://embawood.ge/ka/products,furniture,,,1,yes,"v4: მიტანა მეორე დღეს, აწყობა მესამე დღეს; ფასი არ არის მითითებული | საქართველოში 2007 წლიდან, 24 მაღაზია"
+T11,Comforter (კომფორტერი),https://comforter.ge/ka/products,furniture,50,700,3,yes,"v4: თბილისი 700 ₾-დან უფასო, 700-მდე 50 ₾; 3 სამუშაო დღე | 15-მდე ბრენდის ავეჯი"
+T12,Ashley HomeStore,https://ashleyhome.ge,furniture,40,4000,10,yes,"v4: 4000 ₾-დან უფასო, ნაკლებზე 40 ₾; საწყობიდან 1–10 დღე | ამერიკული ბრენდი Ashley"
+T13,Elite / Elit Electronics (ელიტ ელექტრონიქსი),https://ee.ge,furniture;electronics,5,50,5,yes,"v4: 5 ₾, 50 ₾-დან უფასო; 1–5 სამუშაო დღე; სწრაფი 10 ₾ (3 სთ) | ბაზარზე 1996 წლიდან; პრემიუმ ბრენდები"
+T14,Domino (დომინო),https://www.domino.com.ge/products/furniture/,furniture;household,,100,,yes,"v4: თბილისში უფასო 100 ₾-დან (50 კგ-მდე); სხვა შემთხვევაში ითვლება შეკვეთისას | საიტი სხვა წყაროშია მოხსენიებული, ცალკე არ შემიმოწმებია; 2015 წლიდან; 50 000-ზე მეტი დასახელება"
+T15,Gorgia (გორგია),https://gorgia.ge/ka/aveji/,furniture;household,,500,4,yes,"v4: 500 ₾-დან უფასო; დამუშავება 2 დღე + თბილისი 2 დღე | ტექნიკა და ნაწილობრივ ავეჯი; 50 000+ დასახელება, 10 ფილიალი 6 ქალაქში; საიტი ცალკე არ შემიმოწმებია"
+T16,სუფთა სახლი (Clean House),https://ch.ge,hygiene;household,4,100,3,yes,"v4: 100 ₾-მდე 4 ₾, 100 ₾-დან უფასო; 1–3 სამუშაო დღე | 210 ფილიალი მთელ საქართველოში; კორპორატიული საიტი: cleanhouse.ge"
+T17,Supta.ge,https://supta.ge/ka/products,hygiene;household,10,150,2,yes,"v4: მინ. შეკვეთა 50 ₾; 50–100 ₾: 10 ₾, 100–150 ₾: 5 ₾, 150 ₾-დან უფასო | მხოლოდ ბიზნესებისთვის: დასუფთავება და ჰიგიენა"
+T18,ბიბლუსი (Biblus),https://biblusi.ge/products?category=348&page=1,office,5,,5,yes,v4: თბილისი 5 ₾; 5 სამუშაო დღე | ბაზრის ერთ-ერთი ლიდერი; საიტის მისამართი ცალკე არ შემიმოწმებია
+T19,ორგსერვისი (Orgservice),https://orgservice.ge/ka/products,office,,,5,yes,v4: ფასი საკურიერო კომპანიაზეა დამოკიდებული; 3–5 სამუშაო დღე | 1996 წლიდან; KOH-I-NOOR-ის წარმომადგენელი
+T20,Office1,https://office1.ge/ka/products/2,office;furniture,15,100,2,yes,"v4: საკანცელარიო 100 ₾-დან უფასო, ნაკლებზე 15 ₾; ქაღალდი 200 ₾-დან უფასო, ნაკლებზე 20 ₾ | საიტი სხვა წყაროშია მოხსენიებული, ცალკე არ შემიმოწმებია"
+T21,Super (სუპერი),https://superstore.ge,household,5,100,5,yes,"v4: თბილისი 5 ₾, 100 ₾-დან უფასო; 3–5 სამუშაო დღე; ექსპრესი 19 ₾ | 2005 წლიდან; 100+ ბრენდი, 20 000+ პროდუქტი; თბილისი, ბათუმი, ქუთაისი, რუსთავი, გორი"
+T22,Manamo Home,https://manamo.ge,household,,,4,yes,v4: ფასი ითვლება შეკვეთისას; თბილისი 3–4 სამუშაო დღე | დეკორი და ავეჯი; რამდენიმე მაღაზია თბილისში
+T23,Zoommer (ზუმერი),https://zoommer.ge,electronics,5,50,5,yes,"v4: სტანდარტული 5 ₾, 50 ₾-დან უფასო; 1–5 სამუშაო დღე; სწრაფი იმავე დღეს"
+T24,Alta (ალტა),https://alta.ge,electronics,5,50,5,yes,"v4: 5 ₾, 50 ₾-დან უფასო; თბილისი 2–5 სამუშაო დღე"
+T25,Megatechnica (მეგატექნიკა),https://megatechnica.ge,electronics,0,,5,yes,v4: თბილისი/რუსთავი/ქუთაისი/ბათუმი უფასო; 1–5 დღე; სართულზე ატანა 10–15 ₾

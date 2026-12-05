@@ -110,3 +110,17 @@ def test_suspiciously_cheap_per_kg_is_excluded():
               prod("c", "A", 16.95, title="ყავა 230გრ"), prod("p", "A", 29.95, title="PELLINI ყავა 6x185 გ")]
     baskets, _ = build_alternatives([ItemRequest("ყავა", 1, "კგ", offers)], sups)
     assert "p" not in {l.product_id for b in baskets for l in b.lines}
+
+
+def test_discount_shown_and_wins_ties_but_price_decides():
+    sups = {"A": sup("A", fee=0), "B": sup("B", fee=0)}
+    sale = prod("s", "A", 10, title="ქაღალდი")
+    sale.characteristics.update({"old_price_gel": "14.00", "discount_pct": "29"})
+    same = prod("n", "B", 10, title="ქაღალდი")
+    cheaper = prod("c", "B", 9, title="ქაღალდი")
+    items = [ItemRequest("ქაღალდი", 1, "ცალი", [sale, same])]
+    baskets, _ = build_alternatives(items, sups)
+    assert baskets[0].lines[0].product_id == "s"                       # equal price -> discounted first
+    assert "🔥 ფასდაკლება -29%" in analysis_ka(items, {}, baskets, sups, [])
+    baskets, _ = build_alternatives([ItemRequest("ქაღალდი", 1, "ცალი", [sale, cheaper])], sups)
+    assert baskets[0].lines[0].product_id == "c"                       # cheaper still wins

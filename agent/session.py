@@ -27,6 +27,7 @@ class DraftItem(BaseModel):
     qty: float | None = None
     unit: str | None = None
     variant: str | None = None         # concrete variant, or ANY
+    brand: str | None = None           # concrete brand, or ANY
     name_confirmed: bool = True        # False while "აქანდაზს გულისხმობთ?" is unanswered
     assumption_ka: str = ""            # stated in the analysis ("ავიღე კომპანიის სტანდარტი: …")
 
@@ -38,14 +39,20 @@ class DraftItem(BaseModel):
             out.append("unit")
         if not (self.variant or "").strip():
             out.append("variant")
+        if not (self.brand or "").strip():
+            out.append("brand")
         if not self.name_confirmed:
             out.append("name")
         return out
 
     @property
     def label(self) -> str:
-        v = "" if not self.variant or self.variant == ANY else f" ({self.variant})"
-        return f"{self.search_term}{v}"
+        parts = [x for x in (self.variant, self.brand) if x and x != ANY]
+        return self.search_term + (f" ({', '.join(parts)})" if parts else "")
+
+    @property
+    def query(self) -> str:
+        return " ".join([self.search_term] + [x for x in (self.brand, self.variant) if x and x != ANY])
 
 
 class Question(BaseModel):
