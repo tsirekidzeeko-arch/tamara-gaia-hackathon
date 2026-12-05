@@ -354,8 +354,7 @@ def page_request() -> None:
                     'საჭიროებისას დასტურს ითხოვს.</div>', unsafe_allow_html=True)
         st.write("")
         st.caption("სწრაფი მაგალითები:")
-        examples = ["5 რულონი ტუალეტის ქაღალდი, 1 ცოცხი", "10 შეკვრა A4 ქაღალდი, 2 კგ ყავა",
-                    "1 საოფისე სავარძელი"]
+        examples = ["10 შეკვრა A4 ქაღალდი, 2 კგ ყავა", "1 საოფისე სავარძელი", "2 მონიტორი 24 ინჩი"]
         for col, ex in zip(st.columns(3), examples):
             if col.button("✨ " + ex, key=f"ex-{ex}", width="stretch"):
                 st.session_state["example"] = ex
