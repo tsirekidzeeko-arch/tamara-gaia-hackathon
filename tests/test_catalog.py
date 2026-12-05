@@ -6,10 +6,13 @@ from gateway.catalog import ImportError_, get_products, get_suppliers, import_cs
 from shared.schemas import Category
 
 
+FIX = Path(__file__).parent / "fixtures"
+
+
 @pytest.fixture()
 def db(tmp_path: Path) -> Path:
     path = tmp_path / "t.db"
-    import_csv(db_path=path)
+    import_csv(FIX / "suppliers.csv", FIX / "catalog.csv", db_path=path)
     return path
 
 
@@ -49,7 +52,7 @@ def test_bad_csv_is_rejected_with_georgian_message(tmp_path):
         encoding="utf-8",
     )
     with pytest.raises(ImportError_) as e:
-        import_csv(catalog_csv=bad, db_path=tmp_path / "t.db")
+        import_csv(FIX / "suppliers.csv", bad, db_path=tmp_path / "t.db")
     assert "ხაზი 2" in str(e.value)
 
 
@@ -59,3 +62,12 @@ def test_demo_company_approval_chains():
     assert len(c.chain_for(Category.office)) == 1
     assert [s.role for s in c.chain_for(Category.electronics)] == ["manager", "finance"]
     assert c.small_difference_pct == 5
+
+
+def test_real_trusted_list_imports(tmp_path):
+    """data/suppliers.csv = the team's real trusted list (from Excel)."""
+    n_s, _ = import_csv(db_path=tmp_path / "real.db")
+    sups = get_suppliers(tmp_path / "real.db")
+    assert n_s >= 20 and all(s.trusted for s in sups)
+    covered = {c for s in sups for c in s.categories}
+    assert {Category.food, Category.hygiene, Category.household, Category.office, Category.furniture} <= covered

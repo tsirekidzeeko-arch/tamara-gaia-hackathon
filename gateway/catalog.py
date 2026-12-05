@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS products (
 """
 
 
+# Used when the trusted list does not state delivery terms yet.
+DEFAULT_DELIVERY_FEE_GEL = 5.0
+DEFAULT_DELIVERY_DAYS = 2
+
+
 class ImportError_(Exception):
     """Raised with a Georgian, human-readable list of problems in the CSV."""
 
@@ -47,14 +52,17 @@ def read_suppliers(path: Path) -> list[Supplier]:
         for i, r in enumerate(csv.DictReader(f), start=2):
             try:
                 free = (r.get("free_delivery_from_gel") or "").strip()
+                fee = (r.get("delivery_fee_gel") or "").strip()
+                days = (r.get("delivery_days") or "").strip()
                 out.append(Supplier(
                     id=r["supplier_id"].strip(),
                     name=r["name"].strip(),
                     website=r["website"].strip(),
                     categories=[parse_category(c) for c in r["categories"].split(";") if c.strip()],
-                    delivery_fee_gel=_num(r["delivery_fee_gel"], "delivery_fee_gel", i),
+                    # blank = not yet known -> conservative default, shown as such in the UI
+                    delivery_fee_gel=_num(fee, "delivery_fee_gel", i) if fee else DEFAULT_DELIVERY_FEE_GEL,
                     free_delivery_from_gel=_num(free, "free_delivery_from_gel", i) if free else None,
-                    delivery_days=int(_num(r["delivery_days"], "delivery_days", i)),
+                    delivery_days=int(_num(days, "delivery_days", i)) if days else DEFAULT_DELIVERY_DAYS,
                     trusted=_yes(r.get("trusted", "yes")),
                 ))
             except Exception as e:  # collect all problems, report at once
@@ -108,7 +116,7 @@ def import_csv(suppliers_csv: Path = DATA_DIR / "suppliers.csv",
                db_path: Path = DB_PATH) -> tuple[int, int]:
     """Validate both files fully first; only then replace the catalog in the DB."""
     suppliers = read_suppliers(suppliers_csv)
-    products = read_products(catalog_csv, {s.id for s in suppliers})
+    products = read_products(catalog_csv, {s.id for s in suppliers}) if catalog_csv.exists() else []
     conn = connect(db_path)
     with conn:
         conn.execute("DELETE FROM products")

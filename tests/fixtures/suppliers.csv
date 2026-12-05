@@ -1,0 +1,7 @@
+supplier_id,name,website,categories,delivery_fee_gel,free_delivery_from_gel,delivery_days,trusted
+S01,Goodwill,https://goodwill.ge,food;hygiene;household;office,5,100,1,yes
+S02,Agrohub,https://agrohub.ge,food;hygiene;household,4,80,1,yes
+S03,Biblusi,https://biblusi.ge,office,6,150,2,yes
+S04,Zoommer,https://zoommer.ge,electronics,0,,1,yes
+S05,Alta,https://alta.ge,electronics;household,0,,2,yes
+S06,JYSK,https://jysk.ge,furniture;household,15,300,3,yes

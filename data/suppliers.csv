@@ -1,7 +1,23 @@
-supplier_id,name,website,categories,delivery_fee_gel,free_delivery_from_gel,delivery_days,trusted
-S01,Goodwill,https://goodwill.ge,food;hygiene;household;office,5,100,1,yes
-S02,Agrohub,https://agrohub.ge,food;hygiene;household,4,80,1,yes
-S03,Biblusi,https://biblusi.ge,office,6,150,2,yes
-S04,Zoommer,https://zoommer.ge,electronics,0,,1,yes
-S05,Alta,https://alta.ge,electronics;household,0,,2,yes
-S06,JYSK,https://jysk.ge,furniture;household,15,300,3,yes
+supplier_id,name,website,categories,delivery_fee_gel,free_delivery_from_gel,delivery_days,trusted,notes
+T01,ნიკორა,https://nikorasupermarket.ge/ge/%E1%83%9B%E1%83%98%E1%83%9B%E1%83%93%E1%83%98%E1%83%9C%E1%83%90%E1%83%A0%E1%83%94-%E1%83%90%E1%83%A5%E1%83%AA%E1%83%98%E1%83%94%E1%83%91%E1%83%98,food;hygiene;household,,,,yes,"ერთ-ერთი უდიდესი ქსელი, ბაზარზე 2000 წლიდან"
+T02,ორი ნაბიჯი,https://2nabiji.ge/ge/category,food;hygiene;household,,,,yes,ონლაინ მაღაზია: 2nabiji.ge
+T03,Carrefour (კარფური),https://carrefour.ge,food;hygiene;household,,,,yes,"MAF Carrefour, საქართველოში 2013 წლიდან"
+T04,Goodwill (გუდვილი),https://www.goodwill.ge/shop/1,food;hygiene;household,,,,yes,დაარსდა 2004 წელს
+T05,Agrohub (აგროჰაბი),https://agrohub.ge/category/top-fasi-s1-c870,food;hygiene;household,,,,yes,ადგილობრივი და ნატურალური პროდუქტები
+T06,ევროპროდუქტი,https://europroduct.ge/products,food;hygiene;household,,,,yes,იმპორტიორი; Valio-ს პირველი მომწოდებელი
+T07,ლიბრე,https://libre.ge/,food;hygiene;household,,,,yes,ნიკორა ტრეიდის ბრენდი; საიტი ვერ დადასტურდა
+T08,ზღაპარი,https://online.zgapari.ge/products,food;hygiene;household,,,,yes,საიტი ვერ დადასტურდა
+T09,JYSK (იუსკი),https://jysk.ge,furniture,,,,yes,"დანიური ბრენდი, საქართველოში 2016 წლიდან; ფრანჩაიზი Danish House-ის მფლობელებისაა"
+T10,Embawood (ემბავუდი),https://embawood.ge/ka/products,furniture,,,,yes,"საქართველოში 2007 წლიდან, 24 მაღაზია"
+T11,Comforter (კომფორტერი),https://comforter.ge/ka/products,furniture,,,,yes,15-მდე ბრენდის ავეჯი
+T12,Ashley HomeStore,https://ashleyhome.ge,furniture,,,,yes,ამერიკული ბრენდი Ashley
+T13,Elite (ელიტი),https://ee.ge/aveji-da-dekori-c26,furniture;electronics,,,,yes,ბაზარზე 1996 წლიდან; პრემიუმ ბრენდები
+T14,Domino (დომინო),https://www.domino.com.ge/products/furniture/,furniture;household,,,,yes,"საიტი სხვა წყაროშია მოხსენიებული, ცალკე არ შემიმოწმებია; 2015 წლიდან; 50 000-ზე მეტი დასახელება"
+T15,Gorgia (გორგია),https://gorgia.ge/ka/aveji/,furniture;electronics;household,,,,yes,"ტექნიკა და ნაწილობრივ ავეჯი; 50 000+ დასახელება, 10 ფილიალი 6 ქალაქში; საიტი ცალკე არ შემიმოწმებია"
+T16,სუფთა სახლი (Clean House),https://ch.ge,hygiene;household,,,,yes,210 ფილიალი მთელ საქართველოში; კორპორატიული საიტი: cleanhouse.ge
+T17,Supta.ge,https://supta.ge/ka/products,hygiene;household,,,,yes,მხოლოდ ბიზნესებისთვის: დასუფთავება და ჰიგიენა
+T18,ბიბლუსი (Biblus),https://biblusi.ge/products?category=348&page=1,office,,,,yes,ბაზრის ერთ-ერთი ლიდერი; საიტის მისამართი ცალკე არ შემიმოწმებია
+T19,ორგსერვისი (Orgservice),https://orgservice.ge/ka/products,office,,,,yes,1996 წლიდან; KOH-I-NOOR-ის წარმომადგენელი
+T20,Office1,https://office1.ge/ka/products/2,office;furniture,,,,yes,"საიტი სხვა წყაროშია მოხსენიებული, ცალკე არ შემიმოწმებია"
+T21,Super (სუპერი),https://superstore.ge,household,,,,yes,"2005 წლიდან; 100+ ბრენდი, 20 000+ პროდუქტი; თბილისი, ბათუმი, ქუთაისი, რუსთავი, გორი"
+T22,Manamo Home,https://manamo.ge,household,,,,yes,დეკორი და ავეჯი; რამდენიმე მაღაზია თბილისში
