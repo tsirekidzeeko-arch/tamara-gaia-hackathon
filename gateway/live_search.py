@@ -68,6 +68,7 @@ class SearchResult:
     errors: list[str] = field(default_factory=list)
     pages_read: int = 0
     coverage: dict[str, str] = field(default_factory=dict)  # shop name -> what happened there
+    blocked: list[Product] = field(default_factory=list)    # quarantined by the firewall (never buyable)
 
 
 # ------------------------------------------------------------------ helpers
@@ -296,7 +297,7 @@ def _search_each_shop(query: str, qty: float, unit: str, by_domain: dict[str, Su
     return {d: u for d, u in results.items() if u}, errors
 
 
-def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
+def _search_trusted_raw(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
                    finder: Finder | None = None, reader: PageReader | None = None,
                    extractor: Extractor | None = None,
                    db_path: Path = DB_PATH, use_cache: bool = True) -> SearchResult:
@@ -380,6 +381,23 @@ def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "
 
 
 # ------------------------------------------------------------------ candidates
+def search_trusted(query: str, category: Category, qty: float = 1, unit: str = "ცალი",
+                   finder: Finder | None = None, reader: PageReader | None = None,
+                   extractor: Extractor | None = None, db_path: Path = DB_PATH, use_cache: bool = True,
+                   classifier=None) -> SearchResult:
+    """Live search + the deliberate TEST injection fixtures of this category, all through the firewall.
+    Quarantined products are returned separately in `blocked` and never reach the optimizer."""
+    from gateway import firewall
+    res = _search_trusted_raw(query, category, qty, unit, finder, reader, extractor, db_path, use_cache)
+    trusted = {s.id for s in get_suppliers(db_path)}
+    fixtures = [p for p in _local_match(get_products(db_path, category), query)
+                if p.id.startswith("TEST-") and p.supplier_id in trusted and p.id not in {x.id for x in res.products}]
+    screened = firewall.screen(res.products + fixtures, db_path, **({"classifier": classifier} if classifier else {}))
+    res.products = [p for p in screened if not p.quarantined]
+    res.blocked = [p for p in screened if p.quarantined]
+    return res
+
+
 def search_candidates(query: str, category: Category, best_trusted_price: float | None,
                       qty: float = 1, unit: str = "ცალი", finder: Finder | None = None,
                       reader: PageReader | None = None, extractor: Extractor | None = None,

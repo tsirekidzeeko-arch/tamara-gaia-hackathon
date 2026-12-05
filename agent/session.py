@@ -82,6 +82,7 @@ class Session(BaseModel):
     offers: dict[int, list[Product]] = Field(default_factory=dict)        # item index -> offers
     coverage: dict[int, dict[str, str]] = Field(default_factory=dict)     # item index -> shop -> status
     candidates: dict[int, list[dict]] = Field(default_factory=dict)
+    blocked: dict[int, list[dict]] = Field(default_factory=dict)          # firewall: {title, note, shop}
     baskets: list[Basket] = Field(default_factory=list)
     missing_items: list[str] = Field(default_factory=list)
     chosen_basket_id: str | None = None

@@ -352,8 +352,11 @@ class Tamara:
         summary = []
         for i, res, offers in done:
             s.offers[i], s.coverage[i] = offers, res.coverage
+            s.blocked[i] = [{"title": b.title_ka, "note": b.firewall_note or "", "supplier_id": b.supplier_id}
+                            for b in getattr(res, "blocked", [])]
             cheapest = sorted(offers, key=lambda p: p.price_gel)[:3]
             summary.append({"item": s.items[i].label, "offers": len(offers), "stale": res.stale,
+                            "blocked_by_firewall": len(s.blocked[i]),
                             "shops_with_offers": sum(v.startswith("✅") for v in res.coverage.values()),
                             "shops_checked": len(res.coverage),
                             "cheapest": [{"title": p.title_ka, "price_gel": p.price_gel} for p in cheapest]})
@@ -411,6 +414,10 @@ class Tamara:
         if cand_lines:
             text.append("\n🔍 ღია ძებნის კანდიდატები (ყიდვა შეუძლებელია, სანამ კომპანია არ დაამატებს):\n"
                         + "\n".join(cand_lines))
+        blocked = [b for bs in s.blocked.values() for b in bs]
+        if blocked:
+            text.append(f"\n🛡️ უსაფრთხოება: {len(blocked)} შეთავაზება დაიბლოკა და ვარიანტებში არ მოხვდა:\n" +
+                        "\n".join(f"   • {b['title']} — {b['note']}" for b in blocked))
         if justification:
             text.append("\n🧠 " + justification.strip())
         text.append("\nრომელი ვარიანტი ვიყიდო? #1 ყველაზე იაფია და ჩემი რეკომენდაციაა.")

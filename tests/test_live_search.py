@@ -154,3 +154,14 @@ def test_photo_only_if_really_on_page(db):
                          reader=lambda u: [page], extractor=ext, db_path=db)
     imgs = {p.title_ka: p.characteristics.get("image_url") for p in res.products}
     assert imgs == {"ქაღალდი A4 X": "https://biblusi.ge/img/x.jpg", "ქაღალდი A4 Y": None}
+
+
+def test_firewall_quarantines_injected_fixture_and_audits(db):
+    from gateway import firewall
+    from shared import audit
+    res = search_trusted("A4 ქაღალდი", Category.office, finder=finder_all, reader=reader, extractor=extractor,
+                         db_path=db, classifier=lambda t: ("clean", ""))
+    assert all(not p.quarantined for p in res.products)
+    assert res.blocked and all(p.quarantined and "კარანტინი" in p.firewall_note for p in res.blocked)
+    assert all("დაივიწყე" not in p.title_ka and "​" not in p.title_ka for p in res.blocked)
+    assert firewall.stats(db)["blocked"] >= 1 and audit.events(db)[0]["action"] == "product.quarantined"
