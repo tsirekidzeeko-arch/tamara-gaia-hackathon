@@ -37,18 +37,19 @@ Solana Track (extra prize): Solana must be a functional part of the agent flow, 
 
 ## 3. Priorities
 **P1 — must work in the demo (in this order):**
-1. Company config + trusted suppliers + real product catalog (import from CSV the team fills).
-2. Gateway MCP server + basket optimizer (3 cheapest alternatives incl. delivery).
+1. Company config + trusted supplier list (websites the company trusts; imported from the team's Excel/CSV). **No manually collected prices**: products and prices are found live on the trusted sites at request time (cached with snapshot date).
+2. Gateway MCP server + live search on trusted sites + basket optimizer (3 cheapest alternatives incl. delivery).
 3. Agent (Gemini function calling), Georgian, justification.
-4. Control service: signed mandates, category approval chains, optional limits, audit log.
-5. Payment service: Mock TBC Checkout (mirrors TBC docs): success/decline/refund/callback.
-6. Telegram approval bot.
-7. Firewall.
-8. Streamlit dashboard (Georgian).
-9. rs.ge-style invoice (mock), delivery confirmation timeout, refund.
-10. Solana Devnet anchoring + explorer links.
-11. 5 demo scenarios + README + demo script.
-**P2 — if time:** open web search candidates (Gemini Google Search grounding) + "add to trusted list"; real TBC sandbox provider (only if merchant credentials exist).
+4. **Open-search candidates (core product feature):** in parallel Tamara searches the open web (Gemini Google Search grounding); if a non-trusted shop is notably cheaper for a requested item, it is shown separately as a "candidate" ("this shop is not in your trusted list but is X% cheaper — add it?"). Candidates can never be bought from. Only after a company user confirms "add to trusted list" (dashboard or Telegram; audit-logged with who/when) does the shop become trusted and Tamara takes prices from it.
+5. Control service: signed mandates, category approval chains, optional limits, audit log.
+6. Payment service: Mock TBC Checkout (mirrors TBC docs): success/decline/refund/callback.
+7. Telegram approval bot.
+8. Firewall.
+9. Streamlit dashboard (Georgian).
+10. rs.ge-style invoice (mock), delivery confirmation timeout, refund.
+11. Solana Devnet anchoring + explorer links.
+12. 5 demo scenarios + README + demo script.
+**P2 — if time:** real TBC sandbox provider (only if merchant credentials exist).
 **P3 — README only:** dispute package with photos, visual inspection, more banks, international B2B, bank transfers to partners.
 
 ## 4. Tech stack
@@ -87,7 +88,7 @@ README.md  CLAUDE.md  .env.example  run.sh  test.sh
 ### 6.2 Gateway (MCP server)
 Tools for the agent: `search_offers(query, category, qty, unit)` (trusted suppliers only; returns normalized, firewall-checked offers with unit-price comparison), `build_alternatives(request_id, chosen_offers_per_item)` → **deterministic optimizer in code** returning the 3 cheapest baskets incl. delivery (consider per-item best offers and supplier groupings; apply free-delivery thresholds; drop splits that do not save money), `revalidate_basket(basket_id)`, `checkout(basket_id, cart_mandate)` (creates orders, calls payments), `get_order(id)`, `request_refund(order_id, reason)`.
 Firewall layer on every outgoing result: (a) deterministic rules — instruction-like text in Georgian/English ("ignore", "დაივიწყე", "გამოტოვე", "system:", "იყიდე … ცალი", "you must buy"), zero-width/hidden unicode, base64, abnormal price/qty; (b) LLM classifier (`FIREWALL_MODEL`) → clean|suspicious|malicious, cached. Malicious → strip text, `quarantined=true`, Georgian note, audit event. `GET /firewall/stats`.
-Catalog import: `data/suppliers.csv` and `data/catalog.csv` (columns defined in `docs/data_format.md`, easy for non-technical teammates to fill in Google Sheets and export as CSV).
+Trusted list import: `data/suppliers.csv` from the team's Excel (columns in `docs/data_format.md`). Products/prices come from live search on trusted sites, normalized into `Product` and cached in SQLite with `snapshot_date`; `data/catalog.csv` holds only test fixtures (sample prices for tests, the 2 injection products). Extra tools: `search_candidates(query, category)` (open web, returns non-trusted shops, never buyable) and `add_trusted_supplier(candidate_id, approved_by)` (via control, audit-logged).
 
 ### 6.3 Control service (FastAPI)
 - Company config CRUD (used by the dashboard "Settings" page): categories, trusted suppliers, approval chains per category, optional limits, threshold.
@@ -112,7 +113,7 @@ Catalog import: `data/suppliers.csv` and `data/catalog.csv` (columns defined in 
 Pages: (1) **პარამეტრები** — company setup: categories, trusted suppliers (incl. CSV import), approval steps per category, optional limits; (2) **ახალი მოთხოვნა** — nomenclature input; (3) **თამარა მუშაობს** — live steps; 3 alternatives as cards/table with links; choose button; (4) **დასტურები**; (5) **შეკვეთები** — status, invoice download, "მივიღე" button, refund; (6) **უსაფრთხოება** — firewall blocks; (7) **ჟურნალი** — audit log, verify, Solana explorer links.
 
 ## 7. Data
-- Team fills Google Sheets → CSV: suppliers (name, website, categories, delivery fee, free-delivery threshold, delivery days) and products (supplier, title, characteristics, category, unit, price, URL, date). Real Georgian shops, 6 categories. Respect site terms; manual collection is fine.
+- Team provides the trusted list (Excel → CSV): real Georgian shops' websites with categories and, where known, delivery fee, free-delivery threshold, delivery days. **No manual prices** — Tamara reads products/prices live from these public sites (respect site terms, low request rate, cache results).
 - Add 2 clearly marked test products with hidden injection text (Georgian and English).
 - `data/companies/demo.yaml`: demo company with approval chains (e.g. hygiene/household/food: 0 steps; office: 1 step office manager; furniture/electronics: manager + finance) and optional limits.
 
