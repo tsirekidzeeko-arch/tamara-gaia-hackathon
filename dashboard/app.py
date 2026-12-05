@@ -352,13 +352,6 @@ def page_request() -> None:
                     'ფოტოებით, ბმულებით, დასაბუთებით.</div>', unsafe_allow_html=True)
         f3.markdown('<div class="feature">🛡️ <b>უსაფრთხოდ იყიდის</b><br>მანდატის ფარგლებში თვითონ იხდის, '
                     'საჭიროებისას დასტურს ითხოვს.</div>', unsafe_allow_html=True)
-        st.write("")
-        st.caption("სწრაფი მაგალითები:")
-        examples = ["10 შეკვრა A4 ქაღალდი, 2 კგ ყავა", "1 საოფისე სავარძელი", "2 მონიტორი 24 ინჩი"]
-        for col, ex in zip(st.columns(3), examples):
-            if col.button("✨ " + ex, key=f"ex-{ex}", width="stretch"):
-                st.session_state["example"] = ex
-                st.rerun()
 
     @st.fragment(run_every="2s")
     def chat_area():
