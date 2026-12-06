@@ -26,7 +26,7 @@ rm -f data/payments_public_url.txt
 if command -v cloudflared >/dev/null; then                      # public URL for Flitt server callbacks
   cloudflared tunnel --no-autoupdate --url http://localhost:8004 > logs/tunnel_payments.log 2>&1 & PIDS+=($!)
 fi
-if grep -q "^DASHBOARD_PASSWORD=." .env && command -v cloudflared >/dev/null; then   # platform link only with a password
+if command -v cloudflared >/dev/null; then   # public platform link (password only if DASHBOARD_PASSWORD is set in .env)
   cloudflared tunnel --no-autoupdate --url http://localhost:8501 > logs/tunnel.log 2>&1 & PIDS+=($!)
 fi
 sleep 8
