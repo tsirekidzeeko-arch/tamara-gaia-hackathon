@@ -88,7 +88,10 @@ def _default_variant_filter(variant: str, products: list[Product]) -> list[Produ
     if not products or not variant or variant == ANY:
         return products
     listing = "\n".join(f"{i}: {p.title_ka}" for i, p in enumerate(products))
-    res = small_json(f"Requested variant/brand: \"{variant}\".\nProducts:\n{listing}\n"
+    res = small_json(f"Requested (product type; optional variant/brand): \"{variant}\".\nProducts:\n{listing}\n"
+                     "First rule: the product must BE the requested product type (Georgian office/household term, "
+                     "e.g. საკალმე = pencil case or desk pen holder (incl. საფანქრე ჭიქა), NOT a pen or pencil; ქაღალდი A4 = a pack of "
+                     "printer paper, NOT a notebook). Accessories, refills and other product types are never a match.\n"
                      "Return JSON {\"exact\": [indexes that match the request], \"near\": [{\"i\": index, "
                      "\"note_ka\": short Georgian note how it differs, e.g. \"იყიდება ნაკრებში: ჯაგრისი + აქანდაზი\" "
                      "or \"სხვა ბრენდია\"}]}. near = same product but in a set/other size/other brand; "
@@ -377,9 +380,12 @@ class Tamara:
                      {"use_cache": False} if s.fresh_search else {})
             res = self.search_fn(it.query, it.category, it.qty or 1, it.unit or "ცალი", db_path=self.db_path, **extra)
             offers = [p for p in res.products if not p.quarantined]
-            want = "; ".join(x for x in (it.variant if it.variant != ANY else "",
+            # the product TYPE is always checked (even when variant/brand "doesn't matter"):
+            # a search for "საკალმე" must never return a mechanical pencil just because it is cheaper
+            want = "; ".join(x for x in (f"პროდუქტი: {it.search_term}",
+                                         it.variant if it.variant and it.variant != ANY else "",
                                          f"ბრენდი: {it.brand}" if it.brand and it.brand != ANY else "") if x)
-            return i, res, self.variant_filter(want or ANY, offers)
+            return i, res, self.variant_filter(want, offers)
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             done = list(pool.map(one, range(len(s.items))))

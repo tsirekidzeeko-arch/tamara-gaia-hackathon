@@ -211,3 +211,16 @@ def test_gateway_mcp_server_exposes_tools():
     for t in ("search_offers", "search_candidates", "add_trusted_supplier", "revalidate_basket", "checkout",
               "get_order", "request_refund", "merchant_profile", "firewall_stats"):
         assert t in tools
+
+
+def test_product_type_is_checked_even_when_variant_and_brand_do_not_matter(db):
+    """Regression: 'საკალმე' with 'doesn't matter' returned a mechanical pencil (cheapest offer)."""
+    from agent.session import DraftItem as Item
+    seen = []
+    t = Tamara(llm=FakeLLM([]), search_fn=fake_search, candidates_fn=None,
+               variant_filter=lambda want, ps: seen.append(want) or ps, db_path=db)
+    s = Session()
+    s.items = [Item(original_text="საკალმე", search_term="საკალმე", category="office", qty=2, unit="ცალი",
+                    variant=ANY, brand=ANY, name_confirmed=True)]
+    t._search(s, lambda r: None)
+    assert seen == ["პროდუქტი: საკალმე"]          # the filter always runs with the product type
