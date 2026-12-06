@@ -151,6 +151,25 @@ def get_products(db_path: Path = DB_PATH, category: Category | None = None) -> l
     return [Product.model_validate_json(r[0]) for r in rows]
 
 
+def remove_trusted(supplier_id: str, removed_by: str, db_path: Path = DB_PATH) -> Supplier:
+    """Company user removes a shop from the trusted list (audit-logged). Tamara stops reading prices there
+    from the next search; past purchases from it stay in the history."""
+    from gateway.live_search import _db as search_db
+    from shared import audit
+    conn = search_db(db_path)
+    row = conn.execute("SELECT data FROM suppliers WHERE id=?", (supplier_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise KeyError("მაღაზია ვერ მოიძებნა")
+    sup = Supplier.model_validate_json(row[0]).model_copy(update={"trusted": False})
+    with conn:
+        conn.execute("UPDATE suppliers SET data=?, trusted=0 WHERE id=?", (sup.model_dump_json(), supplier_id))
+        conn.execute("DELETE FROM search_cache")          # cached results may still contain this shop
+    conn.close()
+    audit.log(removed_by, "supplier.trusted_removed", {"supplier_id": sup.id, "name": sup.name}, db_path=db_path)
+    return sup
+
+
 def add_trusted_from_candidate(candidate_id: str, approved_by: str, db_path: Path = DB_PATH) -> Supplier:
     """Company user confirmed an open-search candidate -> its shop becomes trusted (audit-logged).
     From the next search Tamara reads prices there too."""

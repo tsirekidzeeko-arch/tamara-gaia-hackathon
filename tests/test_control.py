@@ -179,3 +179,14 @@ def test_step_decided_on_one_channel_is_explained_on_the_other(env):
     cp.decide(p.id, 0, True, "ეკო", "dashboard", db_path=db)            # manager approves on the platform
     again = cp.decide(p.id, 0, True, "ნინო", "telegram", db_path=db)[0].text   # old Telegram card pressed
     assert "უკვე გადაწყვეტილია" in again and "ეკო" in again and "პლატფორმიდან" in again
+
+
+def test_remove_shop_from_trusted_list(tmp_path):
+    from gateway import catalog
+    db = tmp_path / "t.db"
+    import_csv(FIX / "suppliers.csv", FIX / "catalog.csv", db_path=db)
+    before = catalog.get_suppliers(db)
+    gone = catalog.remove_trusted(before[0].id, "ეკო", db_path=db)
+    after = catalog.get_suppliers(db)
+    assert gone.trusted is False and len(after) == len(before) - 1 and gone.id not in {s.id for s in after}
+    assert any(e["action"] == "supplier.trusted_removed" for e in audit.events(db_path=db))

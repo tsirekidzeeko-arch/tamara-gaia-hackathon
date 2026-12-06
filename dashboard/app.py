@@ -719,6 +719,15 @@ def page_settings() -> None:
             "წყარო": "➕ ღია ძებნიდან" if s.source.value == "open_search" else "კომპანიის სია",
             "დაამატა": s.added_by, "როდის": s.added_at.astimezone().strftime("%Y-%m-%d %H:%M")} for s in sups]),
             column_config={"საიტი": st.column_config.LinkColumn("საიტი")}, hide_index=True, width="stretch")
+        r1, r2 = st.columns([4, 1])
+        gone = r1.selectbox("🗑 მაღაზიის ამოღება სანდო სიიდან", [None] + sups, key="rm-sup",
+                            format_func=lambda x: "აირჩიეთ მაღაზია…" if x is None else f"{x.name} ({x.website})")
+        r2.markdown("<div style='height:1.8rem'></div>", unsafe_allow_html=True)
+        if r2.button("🗑 ამოღება", disabled=gone is None, width="stretch"):
+            catalog.remove_trusted(gone.id, removed_by=who())
+            st.session_state.pop("rm-sup", None)
+            st.toast(f"🗑 {gone.name} ამოღებულია სანდო სიიდან (ჟურნალში ჩაიწერა).")
+            st.rerun()
         st.subheader("🔎 კანდიდატები (ღია ძებნა: ჯერ არ არის სანდო, მათგან ყიდვა არ შეიძლება)")
         cands = [c for c in list_candidates() if c.get("saving_pct") is None or c["saving_pct"] <= 70]
         if not cands:
