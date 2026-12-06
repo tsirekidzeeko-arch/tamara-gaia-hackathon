@@ -197,7 +197,7 @@ def start_job(sid: str, fn, *args) -> None:
     threading.Thread(target=job, daemon=True).start()
 
 
-def control_action(data: str, who: str, sid: str | None = None) -> None:
+def control_action(data: str, who: str, sid: str | None = None) -> list[str]:
     """appr / dlv / wait / refund buttons -> control service (same functions as the Telegram bot)."""
     kind, _, rest = data.partition(":")
     parts = rest.split(":")
@@ -218,6 +218,8 @@ def control_action(data: str, who: str, sid: str | None = None) -> None:
                 out.append(r)
         for r in out:
             st.info(r.text)
+        return [r.text for r in out]
+    return []
 
 
 def who() -> str:
@@ -443,9 +445,11 @@ TABLE_CFG = {"ფოტო": st.column_config.ImageColumn("ფოტო", width=
 
 def page_approvals() -> None:
     hero("✅ დასტურები", "შესყიდვები, რომლებიც ადამიანის გადაწყვეტილებას ელოდება — კატეგორიის წესის ან ლიმიტის გამო.")
+    for msg in st.session_state.pop("flash", None) or []:   # result of the click before the rerun
+        st.success(msg)
     pending = [p for p in control.all_purchases() if p.status == "AWAITING_APPROVAL"]
     if not pending:
-        st.success("დასადასტურებელი არაფერია 🙂")
+        st.info("ახლა დასადასტურებელი სხვა არაფერია 🙂")
     for p in pending:
         st_ = p.current_step()
         with st.container(border=True):
@@ -459,10 +463,10 @@ def page_approvals() -> None:
                 idx = p.steps.index(st_)
                 c1, c2 = st.columns(2)
                 if c1.button(f"✅ ვადასტურებ ({st_.approver_name})", key=f"ap-{p.id}-{idx}", width="stretch"):
-                    control_action(f"appr:{p.id}:{idx}:y", who())
+                    st.session_state["flash"] = control_action(f"appr:{p.id}:{idx}:y", who())
                     st.rerun()
                 if c2.button("❌ უარყოფა", key=f"rj-{p.id}-{idx}", width="stretch"):
-                    control_action(f"appr:{p.id}:{idx}:n", who())
+                    st.session_state["flash"] = control_action(f"appr:{p.id}:{idx}:n", who())
                     st.rerun()
 
 
