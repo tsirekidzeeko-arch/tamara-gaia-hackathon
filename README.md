@@ -248,3 +248,9 @@ Yes, once a shop is connected. Tamara has three layers:
 Later: visual quality inspection of deliveries, more banks, bank transfers to partners, a dispute package with evidence for human review.
 
 > **"The brain and the safety layer are ready; connecting shops is a business step, and we have the plan."**
+
+## Team
+- **Eko Tsirekidze (ეკო ცირეკიძე):** Project Manager and Agent Builder.
+- **Tata Momtselidze (ტატა მომცელიძე):** Pitch Lead. Business model; prepares and delivers the presentation (problem, solution, risks).
+- **Konstantine Tedoradze (კონსტანტინე თედორაძე):** Code review and bug testing.
+- **Ia Gogotishvili (ია გოგოტიშვილი):** Finance and accounting. Business model and financial entries.

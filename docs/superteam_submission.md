@@ -1,6 +1,6 @@
 # Superteam Earn submission — Tamara
 
-> Draft for the Solana Track form. Fill in the field marked **[TODO]** (team) before submitting.
+> Text for the Solana Track form (Superteam Earn).
 
 **Project name:** Tamara (თამარა): an AI procurement agent that buys and pays by herself
 
@@ -36,4 +36,9 @@ Anchoring never blocks a payment: if Devnet is unreachable, the purchase continu
 Real: live prices from real Georgian shop websites, the Gemini agent and firewall, Flitt sandbox payments (charge, decline, refund, signed callbacks), Ed25519 mandates, the audit chain, Solana Devnet anchoring, and the Telegram approvals. Mock: placing the order inside each shop's own system, and rs.ge VAT invoices and waybills. No real money, no real card data and no production keys are used.
 
 ## Team
-**[TODO: names and roles]**. Built for the GAIA National AI Hackathon 2026 (Georgia).
+- **Eko Tsirekidze (ეკო ცირეკიძე):** Project Manager and Agent Builder.
+- **Tata Momtselidze (ტატა მომცელიძე):** Pitch Lead. Business model; prepares and delivers the presentation (problem, solution, risks).
+- **Konstantine Tedoradze (კონსტანტინე თედორაძე):** Code review and bug testing.
+- **Ia Gogotishvili (ია გოგოტიშვილი):** Finance and accounting. Business model and financial entries.
+
+Built for the GAIA National AI Hackathon 2026 (Georgia).
