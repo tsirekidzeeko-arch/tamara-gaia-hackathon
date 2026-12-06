@@ -340,7 +340,7 @@ def alternatives_table(r: Reply, s: Session | None) -> bool:
                         f"**{b.total_gel:.2f} ₾** მიტანის ჩათვლით · {b.suppliers_count} მაღაზია · "
                         f"მიტანა {b.delivery_days} დღე · ≈{b.co2_kg:g} კგ CO₂")
         df = pd.DataFrame(basket_rows(b, by_id, sups, pickup=s.pickup))
-        df = df.drop(columns=[c for c in ("🌱", "ფასდაკლება", "₾ / ერთეული", "შეფუთვა") if not df[c].astype(bool).any()])
+        df = df.drop(columns=[c for c in ("🌱", "ფასდაკლება", "₾ / ერთეული", "შეფუთვა") if c in df.columns and not df[c].astype(bool).any()])
         # link right after the product, so it is visible without scrolling sideways
         df = df[[c for c in df.columns if c != "ბმული"][:2] + ["ბმული"] +
                 [c for c in df.columns if c != "ბმული"][2:]]
