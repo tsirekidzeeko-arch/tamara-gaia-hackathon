@@ -845,8 +845,29 @@ def page_settings() -> None:
         new = {k: st.text_input(lbl, str(lg.get(k, ""))) for k, lbl in fields.items()}
         new["vat_payer"] = st.checkbox("დღგ-ს გადამხდელი", bool(lg.get("vat_payer", True)))
         st.markdown("**კომპანიის სტანდარტები** („✨ სტანდარტით“ ღილაკისთვის)")
-        dfs = pd.DataFrame([{"ნივთი": k, "სტანდარტი": v} for k, v in (raw.get("defaults") or {}).items()])
-        dfs = st.data_editor(dfs, num_rows="dynamic", hide_index=True, width="stretch")
+        st.caption("როცა თანამშრომელი „✨ სტანდარტით“ აჭერს, თამარა ამ სიიდან იღებს სახეობას. "
+                   "დაამატეთ ან წაშალეთ ნებისმიერი ნივთი; ცვლილება მაშინვე ინახება.")
+        defaults = dict(raw.get("defaults") or {})
+        for k, v in list(defaults.items()):
+            d1, d2, d3 = st.columns([2, 4, 1])
+            d1.markdown(f"**{k}**")
+            d2.markdown(v)
+            if d3.button("🗑", key=f"std-del-{k}", help="წაშლა"):
+                defaults.pop(k)
+                raw["defaults"] = defaults
+                save_company(raw)
+                st.rerun()
+        a1, a2, a3 = st.columns([2, 4, 1])
+        new_item = a1.text_input("ნივთი", key="std-new-item", placeholder="მაგ.: კალამი")
+        new_std = a2.text_input("სტანდარტი", key="std-new-val", placeholder="მაგ.: ლურჯი, ბურთულიანი, 0.7 მმ")
+        a3.markdown("<div style='height:1.8rem'></div>", unsafe_allow_html=True)
+        if a3.button("➕ დამატება", disabled=not (new_item.strip() and new_std.strip()), width="stretch"):
+            defaults[new_item.strip()] = new_std.strip()
+            raw["defaults"] = defaults
+            save_company(raw)
+            for k in ("std-new-item", "std-new-val"):
+                st.session_state.pop(k, None)
+            st.rerun()
         st.markdown("**🌱 მდგრადობა (UN Global Compact, გარემოსდაცვითი პრინციპები 7–9)**")
         green = st.toggle("თანაბარ ფასზე უპირატესობა მიეცეს ეკო-ნიშნიან პროდუქტს და ნაკლებ მიტანას",
                           value=bool(raw.get("prefer_sustainable")), key="prefer-sus")
@@ -856,7 +877,7 @@ def page_settings() -> None:
         if st.button("💾 შენახვა", key="save-legal", type="primary"):
             raw["prefer_sustainable"] = bool(green)
             raw["legal"] = new
-            raw["defaults"] = {r["ნივთი"]: r["სტანდარტი"] for _, r in dfs.iterrows() if r["ნივთი"]}
+            raw["defaults"] = defaults
             save_company(raw)
             st.success("✅ შენახულია")
 
