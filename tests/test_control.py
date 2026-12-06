@@ -25,6 +25,11 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(sa, "anchor", lambda memo: None)
     monkeypatch.setattr(fl, "vault", lambda: {})
     monkeypatch.setattr(cp, "DEMO_MODES", tmp_path / "demo.json")
+    # pinned company rules: the user may change data/companies/demo.yaml in ⚙️ Settings at any time
+    import yaml
+    from shared.schemas import Company
+    pinned = Company.model_validate(yaml.safe_load((FIX / "company_demo.yaml").read_text(encoding="utf-8")))
+    monkeypatch.setattr(cp, "load_company", lambda cid="demo": pinned.model_copy(deep=True))
     return cp, db
 
 

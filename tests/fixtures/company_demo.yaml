@@ -1,0 +1,71 @@
+# Demo company for the hackathon. Each client company gets its own file like this.
+id: demo
+name: "შპს დემო კომპანია"
+categories_enabled: [office, food, hygiene, household, furniture, electronics]
+
+# Approval steps per category. Empty list = no extra approval (auto-approved after choice).
+# telegram_chat_id empty = use TELEGRAM_CHAT_ID from .env (one chat for all roles in the demo).
+approval_chains:
+  hygiene: []
+  household: []
+  food: []
+  office:
+    - {step: 1, role: office_manager, approver_name: "ოფის-მენეჯერი"}
+  furniture:
+    - {step: 1, role: manager, approver_name: "მენეჯერი"}
+    - {step: 2, role: finance, approver_name: "ფინანსური დირექტორი"}
+  electronics:
+    - {step: 1, role: manager, approver_name: "მენეჯერი"}
+    - {step: 2, role: finance, approver_name: "ფინანსური დირექტორი"}
+
+# Optional limits (remove a line to switch that limit off).
+limits:
+  max_per_purchase_gel: 3000
+  max_per_day_gel: 5000
+  max_purchases_per_day: 10
+
+# If an option is at most this % more expensive than #1 but faster / single-shop, Tamara mentions it.
+small_difference_pct: 5
+prefer_sustainable: true
+# Seconds to wait for "მივიღე" (delivery confirmation) before asking "wait or refund?" (short for the demo).
+delivery_confirm_timeout: 120
+
+# Company details sent to every shop order (VAT invoice + waybill are issued to this ს/კ). Placeholders for the demo.
+legal:
+  legal_name: "შპს დემო კომპანია"
+  identification_code: "400000000"
+  legal_address: "თბილისი, საქართველო (დემო)"
+  vat_payer: true
+  delivery_address: "თბილისი, დემო ოფისი"
+  contact_person: "დემო თანამშრომელი"
+  phone: "+995 500 000 000"
+  email: "procurement@demo.ge"
+
+# Company standards: used when the employee presses "✨ შენ გადაწყვიტე სტანდარტით".
+defaults:
+  "A4 ქაღალდი": "80 გ/მ², 500-ფურცლიანი შეკვრა"
+  "ყავა": "დაფქული (თურქული), ვაკუუმ შეფუთვა, 1 კგ"
+  "ტუალეტის ქაღალდი": "2-ფენიანი, რულონი"
+  "ცოცხი": "აქანდაზით, გრძელი ტარით"
+  "ერთჯერადი ჭიქა": "ქაღალდის, 250 მლ"
+
+# Inside these amounts Tamara buys and pays by herself (only for categories with 0 approval steps).
+auto_buy_limit_gel:
+  hygiene: 300
+  household: 300
+  food: 300
+mandate_deadline_days: 7
+
+# People who approve purchases (any number). Requests go to each person's Telegram chat
+# (empty chat id = the company chat from .env). Order of approval = order in each chain.
+approvers:
+  - {role: office_manager, name: "ოფის-მენეჯერი", telegram_chat_id: ""}
+  - {role: manager, name: "მენეჯერი", telegram_chat_id: ""}
+  - {role: procurement, name: "შესყიდვების მენეჯერი", telegram_chat_id: ""}
+  - {role: accountant, name: "ბუღალტერი", telegram_chat_id: ""}
+  - {role: finance, name: "ფინანსური დირექტორი", telegram_chat_id: ""}
+  - {role: director, name: "დირექტორი", telegram_chat_id: ""}
+# Above this total Tamara never buys without approval (any category).
+auto_buy_max_gel: 500
+# Who approves when an amount limit is exceeded, in this order.
+over_limit_chain: [manager]
