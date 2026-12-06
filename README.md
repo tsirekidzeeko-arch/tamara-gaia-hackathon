@@ -5,6 +5,8 @@
 > GAIA National AI Hackathon 2026. Directions covered: **01 Mandates & human control · 02 Agent firewall ·
 > 03 Agent-ready Georgian merchant (MCP/UCP) · 04 Georgian-speaking shopping agent · 05 Post-purchase refunds**
 
+**🎬 Demo video (2.5 min):** https://www.youtube.com/watch?v=qICj6MxsL4k
+
 An employee writes in Georgian what the office needs. For example: *„10 შეკვრა A4 ქაღალდი, 2 კგ ყავა, 5 რულონი ტუალეტის ქაღალდი, 1 ცოცხი“*. No budget is needed.
 
 Tamara then does the following:

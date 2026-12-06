@@ -1,6 +1,6 @@
 # Superteam Earn submission — Tamara
 
-> Draft for the Solana Track form. Fill in the two fields marked **[TODO]** before submitting.
+> Draft for the Solana Track form. Fill in the field marked **[TODO]** (team) before submitting.
 
 **Project name:** Tamara (თამარა): an AI procurement agent that buys and pays by herself
 
@@ -30,7 +30,7 @@ Anchoring never blocks a payment: if Devnet is unreachable, the purchase continu
 ## Links
 - **GitHub:** https://github.com/tsirekidzeeko-arch/tamara-gaia-hackathon
 - **Devnet transaction (Cart Mandate anchor of a real demo purchase):** https://explorer.solana.com/tx/29pJjhh7ibyf4xrwQMksJdJPEYW3nkunMTMMthSE85BybGsr91VtC392pRyV41DjzQG18e7dNjUM4ga8YoTE61F7?cluster=devnet
-- **Demo video:** [TODO: link after upload]
+- **Demo video:** https://www.youtube.com/watch?v=qICj6MxsL4k
 
 ## Real vs mock
 Real: live prices from real Georgian shop websites, the Gemini agent and firewall, Flitt sandbox payments (charge, decline, refund, signed callbacks), Ed25519 mandates, the audit chain, Solana Devnet anchoring, and the Telegram approvals. Mock: placing the order inside each shop's own system, and rs.ge VAT invoices and waybills. No real money, no real card data and no production keys are used.
