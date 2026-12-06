@@ -488,7 +488,7 @@ def page_orders() -> None:
         st.info("ჯერ შესყიდვა არ ყოფილა.")
     for p in ps:
         head = f"{p.id} · {p.created_at:%d.%m %H:%M} · {p.total:.2f} ₾ · {STATUS_KA.get(p.status, p.status)}"
-        with st.expander(head, expanded=p is ps[0]):
+        with st.expander(head, expanded=p.id == st.session_state.get("open_purchase", ps[0].id)):
             st.markdown(badge(p.status) + (" · 🤖 თამარამ თვითონ გადაიხადა (დასტური არ სჭირდებოდა)" if p.auto else ""),
                         unsafe_allow_html=True)
             if p.steps:
@@ -954,11 +954,88 @@ def page_audit() -> None:
             if sig:
                 st.markdown(f"- {name}: [explorer](https://explorer.solana.com/tx/{sig}?cluster=devnet) `{sig[:20]}…`")
     ev = audit.events(limit=500)
-    actions = sorted({e["action"] for e in ev})
-    pick = st.multiselect("ფილტრი", actions)
-    rows = [{"№": e["seq"], "დრო": e["ts"], "ვინ": e["actor"], "მოქმედება": e["action"],
-             "დეტალები": e["payload_json"], "ჰეში": e["hash"][:16] + "…"} for e in ev if not pick or e["action"] in pick]
-    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", height=520)
+    order_to_purchase = {o.id: p.id for p in control.all_purchases() for o in p.orders}
+    actions = sorted({e["action"] for e in ev}, key=lambda a: ACTION_KA.get(a, a))
+    pick = st.multiselect("ფილტრი", actions, format_func=lambda a: ACTION_KA.get(a, a))
+    rows = []
+    for e in ev:
+        if pick and e["action"] not in pick:
+            continue
+        d = json.loads(e["payload_json"] or "{}")
+        pid = d.get("purchase_id") or order_to_purchase.get(d.get("order_id", ""), "")
+        sig = d.get("signature") or d.get("solana_signature")
+        rows.append({"№": e["seq"], "დრო": pd.to_datetime(e["ts"]).tz_convert("Asia/Tbilisi").strftime("%d.%m %H:%M:%S"),
+                     "ვინ": ACTOR_KA.get(e["actor"], e["actor"]), "რა მოხდა": ACTION_KA.get(e["action"], e["action"]),
+                     "დეტალები": describe_event(e["action"], d), "შესყიდვა": pid,
+                     "ბმული": f"https://explorer.solana.com/tx/{sig}?cluster=devnet" if sig else None,
+                     "ჰეში": e["hash"][:12] + "…"})
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", height=520, column_config={
+        "დეტალები": st.column_config.TextColumn(width="large"),
+        "ბმული": st.column_config.LinkColumn("ბმული", display_text="⛓️ Solana")})
+    ids = sorted({r["შესყიდვა"] for r in rows if r["შესყიდვა"]}, reverse=True)
+    if ids:
+        g1, g2 = st.columns([4, 1])
+        target = g1.selectbox("📦 შესყიდვის გახსნა (ყველა დეტალი, დოკუმენტები, ბმულები)", ids)
+        g2.markdown("<div style='height:1.8rem'></div>", unsafe_allow_html=True)
+        g2.button("გახსნა →", width="stretch",
+                  on_click=lambda: st.session_state.update(nav=PAGES[3], open_purchase=target))
+
+
+ACTOR_KA = {"tamara": "🤖 თამარა", "control": "🧭 კონტროლი", "payments": "💳 გადახდა", "flitt": "🏦 Flitt (TBC)",
+            "dashboard": "🖥 პლატფორმა", "firewall": "🛡️ ფაიერვოლი", "gateway": "🛡️ ფაიერვოლი"}
+ACTION_KA = {
+    "basket.chosen": "🛒 ვარიანტი აირჩიეს", "purchase.auto_approved": "🤖 თამარამ თვითონ დაადასტურა (ლიმიტის ფარგლებში)",
+    "approval.requested": "⏳ დასტური მოითხოვა", "approval.approved": "✅ დაადასტურა", "approval.rejected": "❌ უარყო",
+    "revalidation.ok": "🔄 ფასი ხელახლა შემოწმდა", "revalidation.failed": "⚠️ ფასი შეიცვალა",
+    "cart_mandate.issued": "🔏 გადახდის ნებართვა (მანდატი) ხელმოწერილია", "solana.anchored": "⛓️ Solana-ზე დაფიქსირდა",
+    "payment.paid": "💳 გადახდილია", "payment.declined": "❌ გადახდა უარყოფილია", "payment.failed": "⚠️ გადახდის შეცდომა",
+    "payment.callback": "🔔 ბანკის შეტყობინება მიღებულია", "payment.callback_rejected": "🚫 ყალბი ბანკის შეტყობინება უარყოფილია",
+    "invoice.issued": "🧾 ანგარიშ-ფაქტურა და ზედნადები", "delivery.confirmed": "📦 მიღება დადასტურდა",
+    "delivery.overdue": "⏰ მიწოდება დაგვიანდა", "refund.ok": "↩️ თანხა დაბრუნდა", "refund.failed": "⚠️ დაბრუნება ვერ მოხერხდა",
+    "product.quarantined": "🛡️ საეჭვო პროდუქტი დაიბლოკა", "dispute.package_created": "⚖️ დავის პაკეტი შეიქმნა",
+    "dispute.sent": "📨 დავის პაკეტი გაეგზავნა მაღაზიას",
+    "supplier.trusted_added": "➕ მაღაზია დაემატა სანდო სიაში", "supplier.trusted_removed": "🗑 მაღაზია ამოიღეს სანდო სიიდან",
+    "suppliers.imported": "📥 სანდო სია ჩაიტვირთა", "company.settings_changed": "⚙️ პარამეტრები შეიცვალა",
+    "audit.anchored": "⛓️ ჟურნალი დაფიქსირდა Solana-ზე", "agent.error": "⚠️ ტექნიკური შეფერხება",
+}
+ROLE_KA = {"office_manager": "ოფის-მენეჯერი", "manager": "მენეჯერი", "finance": "ფინანსური დირექტორი",
+           "accountant": "ბუღალტერი", "director": "დირექტორი", "procurement": "შესყიდვების მენეჯერი"}
+
+
+def describe_event(action: str, d: dict) -> str:
+    """Audit payload -> one plain Georgian sentence (the raw JSON stays hash-protected in the database)."""
+    where = {"telegram": "Telegram-იდან", "dashboard": "პლატფორმიდან"}
+    parts = []
+    if d.get("role"):
+        parts.append(ROLE_KA.get(d["role"], d["role"]))
+    if d.get("channel"):
+        parts.append(where.get(d["channel"], d["channel"]))
+    if d.get("steps"):
+        parts.append("ვინ: " + " → ".join(ROLE_KA.get(x, x) for x in d["steps"]))
+    for k, label in (("total", "ჯამი"), ("amount_gel", "თანხა")):
+        if d.get(k) is not None:
+            parts.append(f"{label} {float(d[k]):.2f} ₾")
+    if d.get("provider"):
+        parts.append(d["provider"])
+    if d.get("invoice"):
+        parts.append(f"ფაქტურა {d['invoice']}, ზედნადები {d.get('waybill', '')}")
+    elif d.get("waybill"):
+        parts.append(f"ზედნადები {d['waybill']}")
+    if d.get("order_id"):
+        parts.append(f"შეკვეთა {d['order_id']}")
+    if d.get("mandate_id"):
+        parts.append(f"მანდატი {d['mandate_id']}")
+    if d.get("reason"):
+        parts.append(str(d["reason"])[:120])
+    if d.get("domain") or d.get("name"):
+        parts.append(d.get("name") or d["domain"])
+    if d.get("dispute_id"):
+        parts.append(f"{d['dispute_id']}, ფოტო: {d.get('photos', 0)}")
+    if d.get("keys"):
+        parts.append("შეიცვალა: " + ", ".join(d["keys"][:6]) + ("…" if len(d["keys"]) > 6 else ""))
+    if action == "payment.callback_rejected":
+        parts.append("ხელმოწერა არასწორია")
+    return " · ".join(parts)
 
 
 {PAGES[0]: page_home, PAGES[1]: page_request, PAGES[2]: page_approvals, PAGES[3]: page_orders,
