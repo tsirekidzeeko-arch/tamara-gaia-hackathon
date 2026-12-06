@@ -38,8 +38,8 @@ from shared.config import DATA_DIR, DB_PATH  # noqa: E402
 from shared.schemas import CATEGORY_KA, Category  # noqa: E402
 
 ASSETS = Path(__file__).resolve().parent / "assets"
-SLOGAN = "Tamara — Buys smart. Pays safe."
-st.set_page_config(page_title="Tamara — Buys smart. Pays safe.", page_icon=str(ASSETS / "avatar.png"), layout="wide")
+SLOGAN = "Tamara · Buys smart. Pays safe."
+st.set_page_config(page_title="Tamara · Buys smart. Pays safe.", page_icon=str(ASSETS / "avatar.png"), layout="wide")
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;600;700&family=Noto+Serif+Georgian:wght@600;700&display=swap');
 :root{--plum:#3a1450;--plum2:#6b2a6e;--gold:#e8a820;--gold2:#f6c95b;--cream:#fffaf1;--ink:#2a1430;--line:#eee3d3}
@@ -260,7 +260,7 @@ with st.sidebar:
     st.markdown(f'<span class="side-chip">🏢 {company.name}</span>'
                 f'<span class="side-chip">💳 ' + (f'Flitt sandbox (TBC) · {(v.get("masked_card") or "")[-4:]}'
                                                  if v.get("rectoken") else "MOCK TBC") + '</span>'
-                '<span class="side-chip">🧪 მხოლოდ sandbox — ნამდვილი ფული არ მოძრაობს</span>',
+                '<span class="side-chip">🧪 მხოლოდ sandbox, ნამდვილი ფული არ მოძრაობს</span>',
                 unsafe_allow_html=True)
 
 
@@ -327,7 +327,7 @@ def alternatives_table(r: Reply, s: Session | None) -> bool:
     sups = {x.id: x for x in catalog.get_suppliers(trusted_only=False)}
     st.markdown(esc(r.parts[0]))
     for b in baskets:
-        st.markdown(f"##### 🛒 ვარიანტი #{b.rank}{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} — "
+        st.markdown(f"##### 🛒 ვარიანტი #{b.rank}{' ⭐ რეკომენდაცია' if b.rank == 1 else ''}: "
                     f"**{b.total_gel:.2f} ₾** მიტანის ჩათვლით · {b.suppliers_count} მაღაზია · "
                     f"მიტანა {b.delivery_days} დღე · ≈{b.co2_kg:g} კგ CO₂")
         df = pd.DataFrame(basket_rows(b, by_id, sups))
@@ -377,19 +377,20 @@ def new_session() -> Session:
 
 
 def page_request() -> None:
-    hero("💬 ახალი მოთხოვნა <span class='crown'>👑</span>", "მომწერეთ, რა სჭირდება ოფისს — თამარა იპოვის, შეადარებს და თვითონ იყიდის — საჭიროებისას დასტურს ითხოვს.")
+    hero("💬 ახალი მოთხოვნა <span class='crown'>👑</span>", "მომწერეთ, რა სჭირდება ოფისს. თამარა იპოვის, შეადარებს და თვითონ იყიდის, საჭიროებისას კი დასტურს ითხოვს.")
     c1, c2 = st.columns([2, 5])
     if c1.button("🆕 ახალი მოთხოვნა", width="stretch") or "sid" not in st.session_state:
         new_session()
         st.rerun()
-    c2.caption("ბიუჯეტი არ არის საჭირო — მხოლოდ რა და რამდენი. თამარა ეძებს მხოლოდ სანდო მაღაზიებში.")
+    c2.caption("მომწერეთ, რისი შესყიდვა გსურთ და რამდენი. დანარჩენს თამარა თქვენთან ერთად დააზუსტებს და საუკეთესო შეთავაზებას მოძებნის.")
     sid = st.session_state["sid"]
     if not run_of(sid)["log"]:
         f1, f2, f3 = st.columns(3)
-        f1.markdown('<div class="feature">🔎 <b>იპოვის</b><br>ცოცხლად ეძებს 25 სანდო ქართულ მაღაზიაში, '
+        n_trusted = len(catalog.get_suppliers(trusted_only=True))
+        f1.markdown(f'<div class="feature">🔎 <b>იპოვის</b><br>ეძებს {n_trusted} სანდო ქართულ მაღაზიაში, '
                     'ფასდაკლებებს პირველ რიგში.</div>', unsafe_allow_html=True)
-        f2.markdown('<div class="feature">⚖️ <b>შეადარებს</b><br>3 ყველაზე იაფი ვარიანტი მიტანის ჩათვლით — '
-                    'ფოტოებით, ბმულებით, დასაბუთებით.</div>', unsafe_allow_html=True)
+        f2.markdown('<div class="feature">⚖️ <b>შეადარებს</b><br>შეადარებს 3 ყველაზე იაფ ვარიანტს მიტანის ჩათვლით, '
+                    'ფოტოებით, ბმულებითა და დასაბუთებით.</div>', unsafe_allow_html=True)
         f3.markdown('<div class="feature">🛡️ <b>უსაფრთხოდ იყიდის</b><br>კომპანიის წესების მიხედვით თვითონ იხდის, '
                     'საჭიროებისას დასტურს ითხოვს.</div>', unsafe_allow_html=True)
 
@@ -419,7 +420,7 @@ def page_request() -> None:
         st.session_state["manual_for"] = ""
         run = run_of(sid)
         if run["running"]:
-            st.toast("თამარა ჯერ კიდევ მუშაობს — ერთი წამით 🙏")
+            st.toast("თამარა ჯერ კიდევ მუშაობს, ერთი წამით 🙏")
             return
         s = store.load(sid) or st.session_state["session_obj"]
         s.requester = who()
@@ -444,7 +445,7 @@ TABLE_CFG = {"ფოტო": st.column_config.ImageColumn("ფოტო", width=
 
 
 def page_approvals() -> None:
-    hero("✅ დასტურები", "შესყიდვები, რომლებიც ადამიანის გადაწყვეტილებას ელოდება — კატეგორიის წესის ან ლიმიტის გამო.")
+    hero("✅ დასტურები", "შესყიდვები, რომლებიც ადამიანის გადაწყვეტილებას ელოდება კატეგორიის წესის ან ლიმიტის გამო.")
     for msg in st.session_state.pop("flash", None) or []:   # result of the click before the rerun
         st.success(msg)
     pending = [p for p in control.all_purchases() if p.status == "AWAITING_APPROVAL"]
@@ -472,7 +473,7 @@ def page_approvals() -> None:
 
 # ================================================================== 3. orders
 def page_orders() -> None:
-    hero("📦 შეკვეთები", "ყოველი მაღაზია — ცალკე შეკვეთა, გადახდა, ანგარიშ-ფაქტურა და ზედნადები.")
+    hero("📦 შეკვეთები", "ყოველ მაღაზიას აქვს ცალკე შეკვეთა, გადახდა, ანგარიშ-ფაქტურა და ზედნადები.")
     ps = control.all_purchases()
     if not ps:
         st.info("ჯერ შესყიდვა არ ყოფილა.")
@@ -529,7 +530,7 @@ def page_orders() -> None:
                                 st.session_state[f"dispute-{o.id}"] = d
                             d = st.session_state.get(f"dispute-{o.id}")
                             if d:
-                                st.success(f"✅ {d['id']} — {d['events']} ჟურნალის ჩანაწერი, SHA-256 {d['sha256'][:12]}…")
+                                st.success(f"✅ {d['id']}: {d['events']} ჟურნალის ჩანაწერი, SHA-256 {d['sha256'][:12]}…")
                                 st.download_button("⬇️ ჩამოტვირთვა", Path(d["path"]).read_bytes(),
                                                    file_name=Path(d["path"]).name, mime="text/html", key=f"dd-{o.id}")
 
@@ -566,8 +567,8 @@ def demo_switch(key: str) -> None:
 
 def page_home() -> None:
     import altair as alt
-    hero("🏠 მთავარი — შესყიდვების ანალიტიკა",
-         "რამდენი დაიხარჯა, რაზე და სად — თვეების მიხედვით. თამარა ყველა შესყიდვას იმახსოვრებს.")
+    hero("🏠 მთავარი: შესყიდვების ანალიტიკა",
+         "რამდენი დაიხარჯა, რაზე და სად, თვეების მიხედვით. თამარა ყველა შესყიდვას იმახსოვრებს.")
     c1, c2, c3 = st.columns([2, 2, 3])
     period = c1.selectbox("პერიოდი", ["ბოლო 6 თვე", "ბოლო 3 თვე", "ეს წელი", "ყველა"], key="home-period")
     today = date.today()
@@ -652,7 +653,7 @@ def page_home() -> None:
 
 
 def page_history() -> None:
-    hero("📊 ისტორია / ანგარიში", "ყველა შესყიდვა ცხრილად, სტატუსებით — ნებისმიერი პერიოდი, ფილტრები და Excel.")
+    hero("📊 ისტორია / ანგარიში", "ყველა შესყიდვა ცხრილად და სტატუსებით: ნებისმიერი პერიოდი, ფილტრები და Excel.")
     today = date.today()
     c1, c2, c3 = st.columns([2, 2, 3])
     start = c1.date_input("დან", today.replace(day=1) - timedelta(days=150))
@@ -716,13 +717,13 @@ def page_settings() -> None:
             "წყარო": "➕ ღია ძებნიდან" if s.source.value == "open_search" else "კომპანიის სია",
             "დაამატა": s.added_by, "როდის": s.added_at.astimezone().strftime("%Y-%m-%d %H:%M")} for s in sups]),
             column_config={"საიტი": st.column_config.LinkColumn("საიტი")}, hide_index=True, width="stretch")
-        st.subheader("🔎 კანდიდატები (ღია ძებნა — ჯერ არ არის სანდო, მათგან ყიდვა არ შეიძლება)")
+        st.subheader("🔎 კანდიდატები (ღია ძებნა: ჯერ არ არის სანდო, მათგან ყიდვა არ შეიძლება)")
         cands = [c for c in list_candidates() if c.get("saving_pct") is None or c["saving_pct"] <= 70]
         if not cands:
             st.caption("ახალი კანდიდატი არ არის.")
         for c in cands[:20]:
             col1, col2 = st.columns([5, 1])
-            col1.markdown(f"**{c['domain']}** — [{c['title'][:90]}]({c['url']}) · {c['price_gel']:.2f} ₾"
+            col1.markdown(f"**{c['domain']}**: [{c['title'][:90]}]({c['url']}) · {c['price_gel']:.2f} ₾"
                           + (f" · ~{c['saving_pct']:.0f}% იაფი" if c.get("saving_pct") else ""))
             if col2.button("➕ სანდო სიაში", key=f"cand-{c['id']}"):
                 sup = catalog.add_trusted_from_candidate(c["id"], approved_by=who())
@@ -743,8 +744,12 @@ def page_settings() -> None:
 
     with tabs[1]:
         st.markdown("#### 👥 დამდასტურებლები")
-        st.caption("ვინ შეიძლება დაადასტუროს შესყიდვა. დაამატეთ რამდენიც გინდათ. Telegram chat id — ადამიანი ბოტს "
-                   "უგზავნის /myid-ს და ნომერს გიგზავნით; ცარიელი = კომპანიის საერთო ჩატი.")
+        st.caption("აქ ჩამოწერეთ ადამიანები, ვისაც შეუძლია შესყიდვის დადასტურება. ერთი ხაზი = ერთი ადამიანი. "
+                   "**კოდი**: შიდა მოკლე სახელი ლათინურად (მაგ. finance), ხელით შეცვლა არ სჭირდება. "
+                   "**თანამდებობა / სახელი**: ის, რაც ღილაკზე და დასტურის ბარათზე ჩანს. "
+                   "**Telegram chat id**: სად მივიდეს დასტურის მოთხოვნა. ადამიანი ბოტს წერს /myid, ბოტი ნომერს "
+                   "უბრუნებს და ის აქ ჩაწერეთ. თუ ცარიელია, მოთხოვნა კომპანიის საერთო ჩატში მიდის. "
+                   "ახალი ადამიანის დასამატებლად ცხრილის ბოლო ცარიელ ხაზზე დააჭირეთ.")
         apdf = pd.DataFrame(raw.get("approvers") or [], columns=["role", "name", "telegram_chat_id"]).fillna("")
         apdf = st.data_editor(apdf.rename(columns={"role": "კოდი (ლათინურად)", "name": "თანამდებობა / სახელი",
                                                    "telegram_chat_id": "Telegram chat id"}),
@@ -799,7 +804,7 @@ def page_settings() -> None:
         mcount = l3.number_input("მაქს. შესყიდვა დღეში", 0, 1000, int(lim.get("max_purchases_per_day") or 0))
         thr = l4.number_input("„მცირე სხვაობის“ ზღვარი %", 0.0, 50.0, float(raw.get("small_difference_pct", 5)))
         st.caption("0 = ლიმიტი გამორთულია. თაღლითობის კატეგორიები (სასაჩუქრე ბარათები, კრიპტო, გადარიცხვები, "
-                   "აზარტი) ყოველთვის დაბლოკილია — ამის გამორთვა შეუძლებელია.")
+                   "აზარტი) ყოველთვის დაბლოკილია და ამის გამორთვა შეუძლებელია.")
         if st.button("💾 წესების შენახვა", type="primary"):
             raw["approvers"] = approvers
             raw["approval_chains"] = new_chains
@@ -810,12 +815,12 @@ def page_settings() -> None:
                                                "max_purchases_per_day": mcount}.items() if v}
             raw["small_difference_pct"] = thr
             save_company(raw)
-            st.success("✅ შენახულია (ჟურნალში ჩაიწერა). ახალი წესები მომდევნო შესყიდვიდან მოქმედებს — "
+            st.success("✅ შენახულია (ჟურნალში ჩაიწერა). ახალი წესები მომდევნო შესყიდვიდან მოქმედებს. "
                        "პლატფორმაზეც და Telegram-შიც.")
 
     with tabs[2]:
         lg = raw.get("legal", {})
-        st.caption("ეს მონაცემები ყველა შეკვეთას მიჰყვება — მაღაზია ანგარიშ-ფაქტურას და ზედნადებს ამ ს/კ-ზე წერს.")
+        st.caption("ეს მონაცემები ყველა შეკვეთას მიჰყვება: მაღაზია ანგარიშ-ფაქტურას და ზედნადებს ამ ს/კ-ზე წერს.")
         fields = {"legal_name": "იურიდიული სახელი", "identification_code": "საიდენტიფიკაციო კოდი (ს/კ)",
                   "legal_address": "იურიდიული მისამართი", "delivery_address": "მიტანის მისამართი",
                   "contact_person": "საკონტაქტო პირი", "phone": "ტელეფონი", "email": "ელფოსტა"}
@@ -824,12 +829,12 @@ def page_settings() -> None:
         st.markdown("**კომპანიის სტანდარტები** („✨ სტანდარტით“ ღილაკისთვის)")
         dfs = pd.DataFrame([{"ნივთი": k, "სტანდარტი": v} for k, v in (raw.get("defaults") or {}).items()])
         dfs = st.data_editor(dfs, num_rows="dynamic", hide_index=True, width="stretch")
-        st.markdown("**🌱 მდგრადობა (UN Global Compact — გარემოსდაცვითი პრინციპები 7–9)**")
+        st.markdown("**🌱 მდგრადობა (UN Global Compact, გარემოსდაცვითი პრინციპები 7–9)**")
         green = st.toggle("თანაბარ ფასზე უპირატესობა მიეცეს ეკო-ნიშნიან პროდუქტს და ნაკლებ მიტანას",
                           value=bool(raw.get("prefer_sustainable")), key="prefer-sus")
         st.caption("ფასი ყოველთვის მთავარია: თამარა მდგრადობისთვის ძვირს არ აირჩევს. თუ მდგრადი ვარიანტი ცოტათი "
                    "ძვირია (კომპანიის ზღვრის ფარგლებში), ის შენიშვნად ჩანს 🌱. ყოველ ვარიანტს აქვს მიტანების რაოდენობა "
-                   "და CO₂-ის შეფასება; ისტორიაში — ESG ანგარიში.")
+                   "და CO₂-ის შეფასება; ისტორიაში კი ESG ანგარიში.")
         if st.button("💾 შენახვა", key="save-legal", type="primary"):
             raw["prefer_sustainable"] = bool(green)
             raw["legal"] = new
@@ -839,14 +844,14 @@ def page_settings() -> None:
 
     with tabs[3]:
         v = flitt.vault()
-        st.markdown("**Flitt (TBC-ის შვილობილი) — რეალური sandbox, სატესტო მერჩანტი 1549901.** "
+        st.markdown("**Flitt (TBC-ის შვილობილი): რეალური sandbox, სატესტო მერჩანტი 1549901.** "
                     "კომპანიის ადმინი ერთხელ ინახავს სატესტო ბარათს Flitt-ის გვერდზე; ბარათის ტოკენი ინახება მხოლოდ "
-                    "გადახდის სერვისში — თამარა მას ვერასოდეს ხედავს. შემდეგ თამარა იხდის თვითონ, მხოლოდ ხელმოწერილი "
+                    "გადახდის სერვისში და თამარა მას ვერასოდეს ხედავს. შემდეგ თამარა იხდის თვითონ, მხოლოდ ხელმოწერილი "
                     "Cart Mandate-ით.")
         if v.get("rectoken"):
             st.success(f"✅ ბარათი მიბმულია: {v.get('masked_card')}")
         else:
-            st.warning("ბარათი ჯერ არ არის მიბმული — ამიტომ ახლა გადახდა MOCK TBC რეჟიმშია.")
+            st.warning("ბარათი ჯერ არ არის მიბმული, ამიტომ ახლა გადახდა MOCK TBC რეჟიმშია.")
         c1, c2 = st.columns(2)
         if c1.button("1️⃣ ბარათის მიბმის ბმული"):
             try:
@@ -862,7 +867,7 @@ def page_settings() -> None:
                 f"ჯერ არ დასრულებულა ({r.get('order_status') or '—'})")
 
     with tabs[4]:
-        st.caption("შეცდომის სცენარები დემოსთვის — ერთჯერადია (მომდევნო შესყიდვაზე მოქმედებს).")
+        st.caption("შეცდომის სცენარები დემოსთვის. ერთჯერადია (მომდევნო შესყიდვაზე მოქმედებს).")
         modes = control.demo_modes()
         for name, label in (("decline_next", "❌ მომდევნო გადახდა უარყოფილი იყოს (ბარათი გაუქმებულია)"),
                             ("price_change_next", "🔄 მომდევნო შესყიდვამდე ფასი შეიცვალოს")):
@@ -874,7 +879,7 @@ def page_settings() -> None:
 
 # ================================================================== 6. security
 def page_security() -> None:
-    hero("🛡️ უსაფრთხოება", "ფაიერვოლი, ხელმოწერილი მანდატები და ლიმიტები — აგენტი ვერასოდეს გადავა ნებადართულს.")
+    hero("🛡️ უსაფრთხოება", "ფაიერვოლი, ხელმოწერილი მანდატები და ლიმიტები: აგენტი ვერასოდეს გადავა ნებადართულს.")
     stats = firewall.stats()
     c1, c2, c3 = st.columns(3)
     c1.metric("დაბლოკილი შეთავაზებები", stats["blocked"])
@@ -886,10 +891,10 @@ def page_security() -> None:
 **როგორ იცავს თამარა კომპანიას**
 - 🧱 **აგენტის ფაიერვოლი:** მაღაზიის ყველა ტექსტი „არასანდო მონაცემია“. წესები (ქართ./ინგლ. ბრძანებები, ფარული
   სიმბოლოები, base64, უცნაური ფასი) + მსუბუქი LLM-კლასიფიკატორი. საეჭვო პროდუქტი კარანტინშია და მისი ყიდვა შეუძლებელია.
-- 🔏 **მანდატი:** გადახდა ხდება მხოლოდ კონტროლის სერვისის Ed25519 ხელმოწერით — აგენტს ბარათი/ტოკენი არ აქვს.
-- 🧮 **აგენტის მოქმედებების შემოწმება:** კატეგორია, თანხა, მაღაზია, რაოდენობა — მანდატთან და ლიმიტებთან.
+- 🔏 **ციფრული ნებართვა (მანდატი):** თამარას ბარათი ხელში არ უჭირავს. გადახდა სრულდება მხოლოდ მაშინ, როცა დამოუკიდებელი კონტროლის სერვისი შესყიდვას ციფრულად ხელს მოაწერს (Ed25519), ყველა წესისა და დასტურის შემოწმების შემდეგ.
+- 🧮 **აგენტის მოქმედებების შემოწმება:** კატეგორია, თანხა, მაღაზია და რაოდენობა მოწმდება მანდატთან და ლიმიტებთან.
 - 🔄 **ფასის ხელახალი შემოწმება** გადახდამდე; ცვლილება → გადახდა ჩერდება, ახალი დასტური.
-- ♻️ **იდემპოტენტური გადახდა** — ორჯერ ჩამოჭრა შეუძლებელია, მაქს. 1 გამეორება.
+- ♻️ **ორმაგი ჩამოჭრისგან დაცვა:** ერთი შეკვეთა ორჯერ ვერ გადაიხდება; შეცდომისას მაქსიმუმ 1 განმეორებითი ცდა.
 - ⛓️ **ჟურნალი** ჰეშ-ჯაჭვითაა დაცული და Solana Devnet-ზე „ფიქსირდება“.""")
     if stats["events"]:
         st.subheader("დაბლოკილი შეთავაზებები")
@@ -900,7 +905,7 @@ def page_security() -> None:
 
 # ================================================================== 7. audit log
 def page_audit() -> None:
-    hero("📜 ჟურნალი", "ყოველი ქმედება ჰეშ-ჯაჭვში და Solana Devnet-ზე — გაყალბება მაშინვე ჩანს.")
+    hero("📜 ჟურნალი", "ყოველი ქმედება ჰეშ-ჯაჭვში და Solana Devnet-ზე ინახება, ამიტომ გაყალბება მაშინვე ჩანს.")
     c1, c2 = st.columns(2)
     if c1.button("🔍 ჯაჭვის შემოწმება"):
         v = audit.verify()
