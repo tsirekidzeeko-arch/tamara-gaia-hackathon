@@ -12,6 +12,9 @@ command -v uv >/dev/null || { echo "❌ uv არ არის დაყენ�
 uv sync -q
 [ -f data/tamara.db ] || uv run python -m gateway.catalog   # first run: trusted shop list -> database
 mkdir -p logs
+# a previous Tamara still running (e.g. another Terminal tab)? stop it first, so ports are free
+pkill -f "uvicorn (payments|control).api:app --port 800[24]|-m control.telegram_bot|dashboard/app.py --server.port 8501|cloudflared tunnel --no-autoupdate --url http://localhost:(8004|8501)" 2>/dev/null && \
+  { echo "♻️ წინა თამარა გავაჩერე, ვრთავ ახალს…"; sleep 2; }
 PIDS=()
 trap 'kill ${PIDS[@]} 2>/dev/null' EXIT
 
