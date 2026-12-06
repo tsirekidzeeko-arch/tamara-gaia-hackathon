@@ -146,6 +146,45 @@ def _too_cheap(item: ItemRequest, o: "Option", opts: list["Option"]) -> bool:
     return per_base(o) < SUSPICIOUS_PRICE_RATIO * median
 
 
+def _fmt_measure(amount: float, dim: str) -> str:
+    if dim == "g":
+        return f"{amount / 1000:g} კგ" if amount >= 1000 else f"{amount:g} გრ"
+    return f"{amount / 1000:g} ლ" if amount >= 1000 else f"{amount:g} მლ"
+
+
+def pack_note(p: Product | None, qty: float) -> str:
+    """'10 შეკვრა × 100 გრ = 1 კგ': how many packs of which size make up the requested amount."""
+    m = product_measure(p) if p and p.category.value in ("food", "hygiene", "household") else None  # '80გ' paper
+    if not m or qty <= 1:
+        return ""
+    return f"{qty:g} შეკვრა × {_fmt_measure(m[0], m[1])} = {_fmt_measure(m[0] * qty, m[1])}"
+
+
+def savings_ka(items: list[ItemRequest], baskets: list[Basket], by_id: dict[str, Product]) -> str:
+    """How much the company saves with option #1: vs. the average price of every offer found for the
+    same quantity, plus discounts. Numbers in code, never by the LLM."""
+    if not baskets:
+        return ""
+    best = baskets[0]
+    avg_total = 0.0
+    for it in items:
+        costs = [units_to_buy(it.qty, it.unit, p) * p.price_gel for p in it.offers]
+        if costs:
+            avg_total += sum(costs) / len(costs)
+    chosen = sum(l.line_total for l in best.lines)
+    out = []
+    if avg_total > chosen + 0.005:
+        out.append(f"💰 დანაზოგი: ვარიანტი #1 ნაპოვნი შეთავაზებების საშუალო ფასზე {avg_total - chosen:.2f} ₾-ით "
+                   f"({100 * (avg_total - chosen) / avg_total:.0f}%) იაფია")
+    if len(baskets) > 1 and baskets[-1].total_gel > best.total_gel:
+        out.append(f"#{baskets[-1].rank}-ზე {baskets[-1].total_gel - best.total_gel:.2f} ₾-ით იაფია")
+    disc = sum((float(by_id[l.product_id].characteristics["old_price_gel"]) - l.unit_price) * l.qty
+               for l in best.lines if l.product_id in by_id and is_discounted(by_id[l.product_id]))
+    if disc > 0.005:
+        out.append(f"🔥 ფასდაკლებით: {disc:.2f} ₾")
+    return " · ".join(out)
+
+
 def is_discounted(p: Product) -> bool:
     return bool(p.characteristics.get("old_price_gel"))
 
@@ -321,7 +360,7 @@ def basket_rows(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Suppl
         p = by_id.get(l.product_id)
         d = fee.get(l.supplier_id)
         rows.append({"მაღაზია": suppliers[l.supplier_id].name, "პროდუქტი": p.title_ka if p else l.item,
-                     "რაოდ.": l.qty, "ფასი ₾": l.unit_price, "ჯამი ₾": l.line_total,
+                     "რაოდ.": l.qty, "შეფუთვა": pack_note(p, l.qty), "ფასი ₾": l.unit_price, "ჯამი ₾": l.line_total,
                      "₾ / ერთეული": (unit_price_ka(p) if p else "").replace("≈ ", ""),
                      "ფასდაკლება": (f"🔥 -{p.characteristics.get('discount_pct', '?')}% (იყო {p.characteristics['old_price_gel']} ₾)"
                                     if p and is_discounted(p) else ""),
@@ -397,7 +436,9 @@ def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplie
         for l in (x for x in b.lines if x.supplier_id == d.supplier_id):
             p = by_id.get(l.product_id)
             up = unit_price_ka(p) if (p and full) else ""
+            pn = pack_note(p, l.qty)
             out.append(f"   • {p.title_ka if p else l.item}: {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾"
+                       + (f" ({pn})" if pn else "")
                        + (f" ({up})" if up else "")
                        + (discount_label(p) if p else "")
                        + (f" 🌱 {b.eco[l.product_id]}" if l.product_id in b.eco else "")

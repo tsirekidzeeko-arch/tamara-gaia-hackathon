@@ -20,7 +20,7 @@ from agent.llm import LLM, GeminiLLM, small_json
 from agent.session import ANY, LABELS, MANUAL, STANDARD, Button, DraftItem, Question, Reply, Session
 from gateway.catalog import add_trusted_from_candidate, get_suppliers, load_company
 from gateway.live_search import SearchResult, search_candidates, search_trusted
-from gateway.optimizer import ItemRequest, basket_ka, build_alternatives, skipped_note_ka, summary_ka
+from gateway.optimizer import ItemRequest, basket_ka, build_alternatives, savings_ka, skipped_note_ka, summary_ka
 from shared import config
 from shared.config import DB_PATH
 from shared.schemas import BLOCKED_KEYWORDS, CATEGORY_KA, Category, Product, parse_category
@@ -485,6 +485,9 @@ class Tamara:
         coverage = {items[i].name: s.coverage.get(i, {}) for i in range(len(items))}
         by_id = {p.id: p for it in items for p in it.offers}
         head = [summary_ka(items, coverage, sups, s.missing_items)]
+        saving = savings_ka(items, s.baskets, by_id)
+        if saving:
+            head.append(saving)
         assumptions = [f"• {it.search_term}: {it.assumption_ka}" for it in s.items if it.assumption_ka]
         if assumptions:
             head.append("📝 დაშვებები:\n" + "\n".join(assumptions))
