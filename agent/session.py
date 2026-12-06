@@ -5,6 +5,7 @@ quantity, a unit, a variant (or explicitly "doesn't matter") and a confirmed pro
 """
 from __future__ import annotations
 
+import re
 import json
 import sqlite3
 import uuid
@@ -56,7 +57,17 @@ class DraftItem(BaseModel):
 
     @property
     def query(self) -> str:
-        return " ".join([self.search_term] + [x for x in (self.brand, self.variant) if x and x != ANY])
+        # broad shop query: no duplicated words, no exact size in brackets ("(250 გრ)").
+        # The exact size/variant is checked later by the variant filter and per-kg price,
+        # so other pack sizes of the same product are still found and compared.
+        parts = [self.search_term] + [x for x in (self.brand, self.variant) if x and x != ANY]
+        words, seen = [], set()
+        for w in re.sub(r"\([^)]*\)", " ", " ".join(parts)).split():
+            k = w.lower().strip(",.;:")
+            if k and k not in seen:
+                seen.add(k)
+                words.append(w)
+        return " ".join(words)
 
 
 class Question(BaseModel):

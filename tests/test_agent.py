@@ -231,3 +231,10 @@ def test_product_type_is_checked_even_when_variant_and_brand_do_not_matter(db):
                     variant=ANY, brand=ANY, name_confirmed=True)]
     t._search(s, lambda r: None)
     assert seen == ["პროდუქტი: საკალმე"]          # the filter always runs with the product type
+
+
+def test_shop_query_is_broad_no_duplicates_no_exact_size():
+    """Regression (6 Dec): 'ხსნადი ყავა jacobs jacobs ხსნადი (250 გრ)' found Jacobs in 1 shop only."""
+    from agent.session import DraftItem
+    it = DraftItem.model_construct(search_term="ხსნადი ყავა jacobs", brand="Jacobs", variant="ხსნადი (250 გრ)")
+    assert it.query == "ხსნადი ყავა jacobs"
