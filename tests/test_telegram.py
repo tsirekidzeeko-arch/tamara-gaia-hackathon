@@ -50,8 +50,8 @@ def test_results_are_separate_messages_with_full_details():
     assert "შემოწმდა 4 სანდო მაღაზია" in msgs[0] and "ShopD" not in msgs[0]      # no skipped-shop noise
     one = msgs[1]
     assert one.startswith("🛒 ვარიანტი #1") and "მიტანის ჩათვლით" in one
-    assert "🏪 ShopA — მიტანა: 5.00 ₾, 1 დღე" in one
-    assert "• ქაღალდი A4 Navigator 80გ 500 ფურცელი — 10 × 8.60 = 86.00 ₾ 🔥 ფასდაკლება -20%" in one
+    assert "🏪 ShopA · მიტანა: 5.00 ₾, 1 დღე" in one
+    assert "• ქაღალდი A4 Navigator 80გ 500 ფურცელი: 10 × 8.60 = 86.00 ₾ 🔥 ფასდაკლება -20%" in one
     assert "🔗 https://a.ge/a" in one
     assert all(m.startswith("🛒 ვარიანტი #") for m in msgs[1:4])
 
@@ -77,7 +77,7 @@ def test_platform_text_is_full_with_skipped_note_telegram_is_compact():
     from gateway.optimizer import analysis_ka, skipped_note_ka
     baskets, parts = _three_options()
     cov = {"A4 ქაღალდი": {"ShopA": "✅ 1", "ShopD": "⚠️ საიტი არ გაიხსნა"}}
-    assert skipped_note_ka(cov) == "📝 შენიშვნა: ვერ შემოწმდა — ShopD (საიტი არ გაიხსნა)"
+    assert skipped_note_ka(cov) == "📝 შენიშვნა: ვერ შემოწმდა ShopD (საიტი არ გაიხსნა)"
     assert "₾/ფურცელი" not in parts[1]                                   # Telegram: compact
     from gateway.optimizer import ItemRequest
     from tests.test_optimizer import prod, sup

@@ -72,7 +72,7 @@ def test_analysis_text():
     items = [ItemRequest("ქაღალდი", 10, "შეკვრა", [prod("a", "A", 8.6, unit="შეკვრა", pack=500)])]
     baskets, missing = build_alternatives(items, sups)
     text = analysis_ka(items, {"ქაღალდი": {"ShopA": "✅ 1 შეთავაზება"}}, baskets, sups, missing)
-    assert "10 × 8.60 ₾ = 86.00 ₾" in text and "ვარიანტი #1 — სულ 91.00 ₾" in text
+    assert "10 × 8.60 ₾ = 86.00 ₾" in text and "ვარიანტი #1: სულ 91.00 ₾" in text
 
 
 def test_no_huge_overbuy():

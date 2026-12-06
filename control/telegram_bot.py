@@ -29,8 +29,8 @@ log = logging.getLogger("tamara.telegram")
 
 MAX_TEXT = 3900
 LOGO = config.ROOT / "dashboard" / "assets" / "logo.png"
-SLOGAN = "👑 Tamara — Buys smart. Pays safe."
-WELCOME = ("გამარჯობა! მე ვარ თამარა 🙋‍♀️ — თქვენი კომპანიის შესყიდვების ასისტენტი.\n"
+SLOGAN = "👑 Tamara · Buys smart. Pays safe."
+WELCOME = ("გამარჯობა! მე ვარ თამარა 🙋‍♀️, თქვენი კომპანიის შესყიდვების ასისტენტი.\n"
            "მომწერეთ, რა გჭირდებათ, მაგალითად: საკანცელარიო, საკვები და სასმელი, ტექნიკა და ა.შ.\n"
            "მოვძებნი ყველა სანდო მაღაზიაში, შევადარებ ფასებს მიტანის ჩათვლით და 3 ვარიანტს შემოგთავაზებთ.\n"
            "ახალი მოთხოვნისთვის: /new")
@@ -199,7 +199,7 @@ class Bot:
 
     async def on_myid(self, update: Update, ctx) -> None:
         chat = str(update.effective_chat.id)
-        await ctx.bot.send_message(chat, f"თქვენი Telegram chat id: {chat}\nგადაუგზავნეთ ადმინისტრატორს — "
+        await ctx.bot.send_message(chat, f"თქვენი Telegram chat id: {chat}\nგადაუგზავნეთ ადმინისტრატორს: "
                                          f"პლატფორმაზე (⚙️ პარამეტრები → 🧭 დასტურის წესები) დაგამატებთ დამდასტურებლად.")
 
     async def on_rules(self, update: Update, ctx) -> None:
@@ -317,10 +317,10 @@ def main() -> None:
                 except Exception:
                     log.exception("overdue check failed")
         try:                                         # bot profile texts (the avatar is set in @BotFather)
-            await app_.bot.set_my_short_description("👑 Tamara — Buys smart. Pays safe. შესყიდვების AI აგენტი.")
+            await app_.bot.set_my_short_description("👑 Tamara · Buys smart. Pays safe. შესყიდვების AI აგენტი.")
             await app_.bot.set_my_description(
-                "👑 Tamara — Buys smart. Pays safe.\n\n"
-                "მომწერეთ, რა სჭირდება ოფისს — მოვძებნი სანდო ქართულ მაღაზიებში, შევადარებ ფასებს მიტანის ჩათვლით "
+                "👑 Tamara · Buys smart. Pays safe.\n\n"
+                "მომწერეთ, რა სჭირდება ოფისს. მოვძებნი სანდო ქართულ მაღაზიებში, შევადარებ ფასებს მიტანის ჩათვლით "
                 "და კომპანიის წესების მიხედვით თვითონ ვიყიდი (sandbox).")
         except Exception:
             log.warning("could not set bot description")

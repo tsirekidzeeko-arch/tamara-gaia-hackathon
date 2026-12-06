@@ -171,7 +171,7 @@ def test_approval_card_has_links_and_other_alternatives(env):
     b2 = b.model_copy(update={"id": "B2", "rank": 2, "total_gel": 530.0})
     p, replies = cp.start("s", "", "demo", "ეკო", b, prods, db_path=db, alternatives=[b, b2])
     card = replies[-1].text
-    assert "🔗 https://shop/p1" in card and "სხვა ვარიანტები" in card and "#2 — 530.00 ₾ (+25.00 ₾)" in card
+    assert "🔗 https://shop/p1" in card and "სხვა ვარიანტები" in card and "#2: 530.00 ₾ (+25.00 ₾)" in card
 
 
 def test_step_decided_on_one_channel_is_explained_on_the_other(env):

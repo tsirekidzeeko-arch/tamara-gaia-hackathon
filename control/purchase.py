@@ -197,7 +197,7 @@ def build_purchase(session_id: str, chat: str, company_id: str, requester: str, 
         problems.append(f"თანხა {basket.total_gel:.2f} ₾ აღემატება ერთი შესყიდვის ლიმიტს ({lim.max_per_purchase_gel:.0f} ₾)")
     spent, count = _spent_today(company_id, db_path)
     if lim.max_per_day_gel and spent + basket.total_gel > lim.max_per_day_gel:
-        problems.append(f"დღიური ლიმიტი ({lim.max_per_day_gel:.0f} ₾) გადაჭარბდება — დღეს უკვე {spent:.2f} ₾")
+        problems.append(f"დღიური ლიმიტი ({lim.max_per_day_gel:.0f} ₾) გადაჭარბდება, დღეს უკვე {spent:.2f} ₾")
     if lim.max_purchases_per_day and count >= lim.max_purchases_per_day:
         problems.append(f"დღეში შესყიდვების რაოდენობის ლიმიტი ({lim.max_purchases_per_day}) ამოწურულია")
 
@@ -222,8 +222,8 @@ def build_purchase(session_id: str, chat: str, company_id: str, requester: str, 
     auto_limit = min((x for x in auto_limits if x is not None), default=None)
     over = None
     if company.auto_buy_max_gel is not None and basket.total_gel > company.auto_buy_max_gel:
-        over = (f"თანხა {basket.total_gel:.2f} ₾ აღემატება ზღვარს — {company.auto_buy_max_gel:.0f} ₾-ზე მეტს "
-                f"დასტურის გარეშე არ ვყიდულობ")
+        over = (f"თანხა {basket.total_gel:.2f} ₾ აღემატება ზღვარს ({company.auto_buy_max_gel:.0f} ₾-ზე მეტს "
+                f"დასტურის გარეშე არ ვყიდულობ)")
     elif not steps and auto_limit is not None and basket.total_gel > auto_limit and None not in auto_limits:
         over = f"თანხა {basket.total_gel:.2f} ₾ აღემატება ავტომატური შესყიდვის ლიმიტს ({auto_limit:.0f} ₾)"
     elif not steps and (auto_limit is None or None in auto_limits):
@@ -245,11 +245,11 @@ def build_purchase(session_id: str, chat: str, company_id: str, requester: str, 
 
 
 def _basket_text(p: Purchase) -> str:
-    out = [f"🧾 შესყიდვა {p.id} — სულ {p.total:.2f} ₾ (მიტანის ჩათვლით), {len(p.orders)} მაღაზია"]
+    out = [f"🧾 შესყიდვა {p.id}: სულ {p.total:.2f} ₾ (მიტანის ჩათვლით), {len(p.orders)} მაღაზია"]
     for o in p.orders:
         out.append(f"🏪 {o.supplier_name}: {o.amount:.2f} ₾ (მიტანა {o.delivery_fee:.2f} ₾)")
         for l in o.lines:
-            out.append(f"   • {l.title} — {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾\n     🔗 {unquote(l.url)}")
+            out.append(f"   • {l.title}: {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾\n     🔗 {unquote(l.url)}")
     return "\n".join(out)
 
 
@@ -259,11 +259,11 @@ def _alternatives_text(chosen: Basket, alternatives: list[Basket], products: dic
         if b.id == chosen.id:
             continue
         diff = b.total_gel - chosen.total_gel
-        out.append(f"#{b.rank} — {b.total_gel:.2f} ₾ ({'+' if diff >= 0 else ''}{diff:.2f} ₾), "
+        out.append(f"#{b.rank}: {b.total_gel:.2f} ₾ ({'+' if diff >= 0 else ''}{diff:.2f} ₾), "
                    f"{b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე")
         for l in b.lines:
             title = products[l.product_id].title_ka if l.product_id in products else l.item
-            out.append(f"   • {title[:70]} — {l.unit_price:.2f} ₾\n     🔗 {unquote(l.url)}")
+            out.append(f"   • {title[:70]}: {l.unit_price:.2f} ₾\n     🔗 {unquote(l.url)}")
     return "\n".join(out)
 
 
@@ -290,7 +290,7 @@ def start(session_id: str, chat: str, company_id: str, requester: str, basket: B
         p.status, p.note = "BLOCKED", "; ".join(problems)
         save(p, db_path)
         audit.log("control", "purchase.blocked", {"purchase_id": p.id, "problems": problems}, db_path=db_path)
-        return p, [Reply("⛔ შესყიდვა შეჩერდა — კონტროლის სერვისმა არ დაუშვა:\n• " + "\n• ".join(problems))]
+        return p, [Reply("⛔ შესყიდვა შეჩერდა: კონტროლის სერვისმა არ დაუშვა:\n• " + "\n• ".join(problems))]
     if p.steps:
         p.status = "AWAITING_APPROVAL"
         save(p, db_path)
@@ -303,7 +303,7 @@ def start(session_id: str, chat: str, company_id: str, requester: str, basket: B
     p.status = "APPROVED"
     save(p, db_path)
     audit.log("control", "purchase.auto_approved", {"purchase_id": p.id, "total": p.total}, db_path=db_path)
-    notify(Reply(f"✅ თანხა ავტომატური შესყიდვის ლიმიტშია და დამატებითი დასტური არ სჭირდება — "
+    notify(Reply(f"✅ თანხა ავტომატური შესყიდვის ლიმიტშია და დამატებითი დასტური არ სჭირდება: "
                  f"ვყიდულობ თვითონ: ვამოწმებ ფასებს, ვიღებ ხელმოწერილ მანდატს და ვიხდი…", kind="progress"))
     return p, execute(p, notify, db_path)
 
@@ -393,18 +393,18 @@ def execute(p: Purchase, notify=lambda r: None, db_path: Path = DB_PATH) -> list
         o.status = "PAYMENT_PENDING"
         res = payments.pay(order_id=o.id, supplier_id=o.supplier_id, amount_gel=o.amount,
                            basket_hash=p.basket.price_snapshot_hash, mandate=m, idempotency_key=f"{p.id}:{o.id}",
-                           desc=f"Tamara {p.id} — {o.supplier_name}", decline=decline, db_path=db_path)
+                           desc=f"Tamara {p.id}: {o.supplier_name}", decline=decline, db_path=db_path)
         o.payment = {k: v for k, v in res.items() if k != "raw"}
         if res["status"] != "PAID":
             o.status = "DECLINED" if res["status"] in ("DECLINED", "REJECTED") else "FAILED"
             p.status = "PARTIALLY_PAID" if any(x.status in ("PAID", "AWAITING_DELIVERY") for x in p.orders) else "DECLINED"
             save(p, db_path)
             replies.append(Reply(
-                f"❌ გადახდა ვერ შესრულდა — {o.supplier_name}, {o.amount:.2f} ₾.\n"
+                f"❌ გადახდა ვერ შესრულდა: {o.supplier_name}, {o.amount:.2f} ₾.\n"
                 f"მიზეზი: {res.get('message') or res.get('provider_status')} ({res.get('provider')}).\n"
                 f"უსასრულოდ არ ვცდი: შესყიდვა შევაჩერე, დანარჩენი შეკვეთები არ გადაიხდება. "
                 f"ბუღალტერს შევატყობინე 🙏", to=to))
-            replies.append(Reply(f"👩‍💼 ბუღალტერს: შესყიდვა {p.id} ({p.requester}) — გადახდა უარყოფილია "
+            replies.append(Reply(f"👩‍💼 ბუღალტერს: შესყიდვა {p.id} ({p.requester}): გადახდა უარყოფილია "
                                  f"({o.supplier_name}, {o.amount:.2f} ₾). გთხოვთ, შეამოწმოთ კომპანიის ბარათი.",
                                  to=config.get("TELEGRAM_ACCOUNTANT_CHAT_ID") or to))
             audit.log("tamara", "accountant.notified", {"purchase_id": p.id, "order_id": o.id}, db_path=db_path)
@@ -419,14 +419,14 @@ def execute(p: Purchase, notify=lambda r: None, db_path: Path = DB_PATH) -> list
         save(p, db_path)
         links = "\n".join(f"   🔗 {l.title}: {unquote(l.url)}" for l in o.lines)
         replies.append(Reply(
-            f"✅ გადახდილია — {o.supplier_name}: {o.amount:.2f} ₾\n"
+            f"✅ გადახდილია: {o.supplier_name}: {o.amount:.2f} ₾\n"
             f"შეკვეთა № {o.id} · გადახდა: {res.get('provider')} ({res.get('provider_status')}"
             f"{', ' + res['masked_card'] if res.get('masked_card') else ''})\n"
-            f"ანგარიშ-ფაქტურა {o.invoice_no} და ზედნადები {o.waybill_no} — ს/კ {company.legal.identification_code}\n"
+            f"ანგარიშ-ფაქტურა {o.invoice_no} და ზედნადები {o.waybill_no}: ს/კ {company.legal.identification_code}\n"
             f"შესყიდვის ბმულები:\n{links}\n"
             f"მიტანა: {o.delivery_days} დღეში. ნივთს რომ მიიღებთ, დააჭირეთ „📦 მივიღე“.",
             to=to, document=inv["path"],
-            buttons=[[Button(f"📦 მივიღე — {o.supplier_name}"[:40], f"dlv:{p.id}:{o.id}")]]))
+            buttons=[[Button(f"📦 მივიღე: {o.supplier_name}"[:40], f"dlv:{p.id}:{o.id}")]]))
     if p.status == "PAYING":
         p.status = "PAID"
         save(p, db_path)

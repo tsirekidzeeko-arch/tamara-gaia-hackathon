@@ -152,7 +152,7 @@ def is_discounted(p: Product) -> bool:
 
 def discount_label(p: Product) -> str:
     note = p.characteristics.get("variant_note")
-    warn = f" ⚠️ ზუსტი სახეობა ვერ ვიპოვე — {note}" if note else ""
+    warn = f" ⚠️ ზუსტი სახეობა ვერ ვიპოვე: {note}" if note else ""
     if not is_discounted(p):
         return warn
     return warn + f" 🔥 ფასდაკლება -{p.characteristics.get('discount_pct', '?')}% (ძველი ფასი {p.characteristics['old_price_gel']} ₾)"
@@ -279,7 +279,7 @@ def _add_notes(baskets: list[Basket], evals: list[_Eval], best: _Eval,
     faster = next((e for e in near if e.days < best.days), None)
     greener = next((e for e in near if _eco(e) > _eco(best)), None)
 
-    notes = [f"რეკომენდაცია: ყველაზე იაფი ვარიანტი — {best.total:.2f} ₾ მიტანის ჩათვლით, "
+    notes = [f"რეკომენდაცია: ყველაზე იაფი ვარიანტი, {best.total:.2f} ₾ მიტანის ჩათვლით, "
              f"{best_shops} მაღაზია, მიტანა {best.days} დღეში."]
     if single:
         shop = suppliers[next(iter(single.subtotal_by_shop))].name
@@ -352,7 +352,7 @@ def summary_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]], su
                missing: list[str]) -> str:
     """What was searched, where, and what happened in every shop (skipped shops are named)."""
     shops = {name for cov in coverage.values() for name in cov}
-    out = [f"📊 ანალიზი — {len(items)} პოზიცია, შემოწმდა {len(shops) or '?'} სანდო მაღაზია"]
+    out = [f"📊 ანალიზი: {len(items)} პოზიცია, შემოწმდა {len(shops) or '?'} სანდო მაღაზია"]
     for it in items:
         cov = coverage.get(it.name, {})
         found = sum(v.startswith("✅") for v in cov.values())
@@ -360,7 +360,7 @@ def summary_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]], su
         if opts:
             o = opts[0]
             out.append(f"• {it.name} ({it.qty:g} {it.unit}): შემოწმდა {len(cov) or '?'} მაღაზია, "
-                       f"შეთავაზება {found or len({x.product.supplier_id for x in opts})}-ში; ყველაზე იაფი — "
+                       f"შეთავაზება {found or len({x.product.supplier_id for x in opts})}-ში; ყველაზე იაფი: "
                        f"{suppliers[o.product.supplier_id].name}, {o.buy_qty} × {o.product.price_gel:.2f} ₾ "
                        f"= {o.line_total:.2f} ₾" + discount_label(o.product))
         else:
@@ -381,10 +381,10 @@ def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplie
     """One alternative, compact: total, then per shop the delivery and each product line with its link.
     full=True (platform) also shows the comparable unit price. pickup=True: the employee collects it himself."""
     if pickup:
-        out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ (🚶 თავად გატანით, მიტანის გარეშე)"
+        out = [f"🛒 ვარიანტი #{b.rank}: სულ {b.total_gel:.2f} ₾ (🚶 თავად გატანით, მიტანის გარეშე)"
                f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია)"]
     else:
-        out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ მიტანის ჩათვლით"
+        out = [f"🛒 ვარიანტი #{b.rank}: სულ {b.total_gel:.2f} ₾ მიტანის ჩათვლით"
                f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე, ≈{b.co2_kg:g} კგ CO₂)"
                + (f" · 🌱 {len(b.eco)} ეკო" if b.eco else "")]
     for d in b.delivery:
@@ -392,12 +392,12 @@ def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplie
             out.append(f"🏪 {suppliers[d.supplier_id].name}: 🚶 თავად გატანა, 0 ₾ · 📍 უახლოესი ფილიალი: "
                        f"{branch_map_url(suppliers[d.supplier_id])}")
         else:
-            out.append(f"🏪 {suppliers[d.supplier_id].name} — მიტანა: "
+            out.append(f"🏪 {suppliers[d.supplier_id].name} · მიტანა: "
                        + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾") + f", {d.days} დღე")
         for l in (x for x in b.lines if x.supplier_id == d.supplier_id):
             p = by_id.get(l.product_id)
             up = unit_price_ka(p) if (p and full) else ""
-            out.append(f"   • {p.title_ka if p else l.item} — {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾"
+            out.append(f"   • {p.title_ka if p else l.item}: {l.qty:g} × {l.unit_price:.2f} = {l.line_total:.2f} ₾"
                        + (f" ({up})" if up else "")
                        + (discount_label(p) if p else "")
                        + (f" 🌱 {b.eco[l.product_id]}" if l.product_id in b.eco else "")
@@ -411,7 +411,7 @@ def skipped_note_ka(coverage: dict[str, dict[str, str]]) -> str:
     """Platform-only footnote: shops that could not be checked (site did not open / search error)."""
     skipped = {name: v.replace("⚠️", "").strip() for cov in coverage.values() for name, v in cov.items()
                if v.startswith("⚠️")}
-    return ("📝 შენიშვნა: ვერ შემოწმდა — " + ", ".join(f"{n} ({why})" for n, why in sorted(skipped.items()))
+    return ("📝 შენიშვნა: ვერ შემოწმდა " + ", ".join(f"{n} ({why})" for n, why in sorted(skipped.items()))
             if skipped else "")
 
 
