@@ -154,6 +154,11 @@ def _take_demo(name: str) -> bool:
 
 
 # ------------------------------------------------------------------ 1-2. policy + authority
+STATUS_KA = {"AWAITING_APPROVAL": "ელოდება დასტურს", "APPROVED": "დადასტურებულია", "REJECTED": "უარყოფილია",
+             "PAID": "გადახდილია", "DECLINED": "გადახდა უარყოფილია", "BLOCKED": "დაბლოკილია",
+             "PRICE_CHANGED": "ფასი შეიცვალა", "REFUNDED": "თანხა დაბრუნდა"}
+
+
 def _approver_chat() -> str | None:
     return config.get("TELEGRAM_APPROVER_CHAT_ID") or None   # None = same chat (demo: all roles in one chat)
 
@@ -306,11 +311,22 @@ def start(session_id: str, chat: str, company_id: str, requester: str, basket: B
 def decide(pid: str, idx: int, approve: bool, by: str, channel: str, notify=lambda r: None,
            db_path: Path = DB_PATH) -> list[Reply]:
     p = load(pid, db_path)
+    def already() -> list[Reply]:                       # decided elsewhere (Telegram <-> platform): say who and where
+        done = p.steps[idx] if p and 0 <= idx < len(p.steps) else None
+        if done and done.status in ("approved", "rejected"):
+            where = {"telegram": "Telegram-იდან", "dashboard": "პლატფორმიდან"}.get(done.channel or "", "")
+            verb = "დაადასტურა" if done.status == "approved" else "უარყო"
+            return [Reply(f"ℹ️ ეს ნაბიჯი უკვე გადაწყვეტილია: {done.approver_name} {verb}"
+                          f"{' (' + (done.decided_by or '') + ', ' + where + ')' if where else ''}. "
+                          f"შესყიდვა {p.id}: {STATUS_KA.get(p.status, p.status)}.")]
+        if p is None or p.status != "AWAITING_APPROVAL":
+            return [Reply("ეს დასტური აღარ არის აქტუალური.")]
+        return [Reply("ეს ნაბიჯი ჯერ ვერ დადასტურდება: უკვე მოლოდინშია წინა ნაბიჯის დასტური.")]
     if p is None or p.status != "AWAITING_APPROVAL":
-        return [Reply("ეს დასტური აღარ არის აქტუალური.")]
+        return already()
     st = p.current_step()
     if st is None or p.steps.index(st) != idx:          # first valid answer per step wins; steps are sequential
-        return [Reply("ეს ნაბიჯი უკვე გადაწყვეტილია.")]
+        return already()
     st.status, st.decided_by, st.decided_at, st.channel = ("approved" if approve else "rejected"), by, \
         datetime.now(UTC), channel
     audit.log(by, "approval." + st.status, {"purchase_id": p.id, "role": st.role, "channel": channel}, db_path=db_path)

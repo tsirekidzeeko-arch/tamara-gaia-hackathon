@@ -170,3 +170,12 @@ def test_approval_card_has_links_and_other_alternatives(env):
     p, replies = cp.start("s", "", "demo", "ეკო", b, prods, db_path=db, alternatives=[b, b2])
     card = replies[-1].text
     assert "🔗 https://shop/p1" in card and "სხვა ვარიანტები" in card and "#2 — 530.00 ₾ (+25.00 ₾)" in card
+
+
+def test_step_decided_on_one_channel_is_explained_on_the_other(env):
+    cp, db = env
+    b, prods = basket(cat=Category.electronics, price=500)
+    p, _ = cp.start("s", "", "demo", "ეკო", b, prods, db_path=db)
+    cp.decide(p.id, 0, True, "ეკო", "dashboard", db_path=db)            # manager approves on the platform
+    again = cp.decide(p.id, 0, True, "ნინო", "telegram", db_path=db)[0].text   # old Telegram card pressed
+    assert "უკვე გადაწყვეტილია" in again and "ეკო" in again and "პლატფორმიდან" in again

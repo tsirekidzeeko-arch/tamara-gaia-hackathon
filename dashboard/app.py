@@ -154,15 +154,16 @@ def run_of(sid: str) -> dict:
     return r[sid]
 
 
-def telegram_push(reply: Reply) -> None:
-    """Approvals / accountant alerts from the platform are also delivered to Telegram (best effort)."""
+def telegram_push(reply: Reply, force: bool = False) -> None:
+    """Approvals / accountant alerts from the platform are also delivered to Telegram (best effort).
+    force=True: always mirror (decisions taken on the platform must show up in Telegram too)."""
     token = config.get("TELEGRAM_BOT_TOKEN")
     if reply.to == "dashboard":
         reply.to = None
     chat = reply.to or config.get("TELEGRAM_CHAT_ID")
     has_control_buttons = any(b.data.split(":")[0] in ("appr", "dlv", "wait", "refund")
                               for row in reply.buttons for b in row)
-    if not token or not chat or not (reply.to or has_control_buttons):
+    if not token or not chat or not (force or reply.to or has_control_buttons):
         return
     markup = {"inline_keyboard": [[{"text": b.label, "callback_data": b.data} for b in row]
                                   for row in reply.buttons]} if reply.buttons else None
@@ -218,6 +219,7 @@ def control_action(data: str, who: str, sid: str | None = None) -> list[str]:
                 out.append(r)
         for r in out:
             st.info(r.text)
+            telegram_push(r, force=True)                 # same result shows up in Telegram
         return [r.text for r in out]
     return []
 
