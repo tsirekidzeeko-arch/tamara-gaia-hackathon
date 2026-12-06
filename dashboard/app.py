@@ -330,10 +330,16 @@ def alternatives_table(r: Reply, s: Session | None) -> bool:
                     f"მიტანა {b.delivery_days} დღე · ≈{b.co2_kg:g} კგ CO₂")
         df = pd.DataFrame(basket_rows(b, by_id, sups))
         df = df.drop(columns=[c for c in ("🌱", "ფასდაკლება", "₾ / ერთეული") if not df[c].astype(bool).any()])
+        # link right after the product, so it is visible without scrolling sideways
+        df = df[[c for c in df.columns if c != "ბმული"][:2] + ["ბმული"] +
+                [c for c in df.columns if c != "ბმული"][2:]]
         st.dataframe(df, hide_index=True, width="stretch", column_config={
-            "ბმული": st.column_config.LinkColumn("ბმული", display_text="🔗 პროდუქტი"),
-            "ფასი ₾": st.column_config.NumberColumn(format="%.2f ₾"),
-            "ჯამი ₾": st.column_config.NumberColumn(format="%.2f ₾")})
+            "მაღაზია": st.column_config.TextColumn(width="medium"),
+            "პროდუქტი": st.column_config.TextColumn(width="medium"),
+            "ბმული": st.column_config.LinkColumn("ბმული", display_text="🔗 გახსნა", width="small"),
+            "რაოდ.": st.column_config.NumberColumn(width="small"),
+            "ფასი ₾": st.column_config.NumberColumn(format="%.2f ₾", width="small"),
+            "ჯამი ₾": st.column_config.NumberColumn(format="%.2f ₾", width="small")})
         if b.note_ka:
             st.caption("💬 " + b.note_ka)
     rest = r.text.split(r.parts[-1], 1)
