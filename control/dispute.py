@@ -83,3 +83,16 @@ payment id: {e(str(pay.get('payment_id', '—')))} · ბარათი: {e(str
     audit.log(by, "dispute.package_created", {"purchase_id": pid, "order_id": order_id, "dispute_id": did,
                                               "sha256": digest, "photos": len(photos or [])}, db_path=db_path)
     return {"id": did, "path": str(path), "sha256": digest, "events": len(events)}
+
+
+def send(pid: str, order_id: str, dispute_id: str, by: str, db_path: Path = DB_PATH) -> str:
+    """Send the dispute package to the shop (MOCK: in production e-mail / the shop's merchant endpoint,
+    and to the bank for a chargeback if the shop does not answer). Audit-logged."""
+    p = control.load(pid, db_path)
+    o = next((x for x in p.orders if x.id == order_id), None) if p else None
+    if o is None:
+        raise KeyError(order_id)
+    audit.log(by, "dispute.sent", {"dispute_id": dispute_id, "purchase_id": pid, "order_id": order_id,
+                                    "name": o.supplier_name, "channel": "mock"}, db_path=db_path)
+    return (f"📨 პრეტენზია {dispute_id} გაეგზავნა მაღაზიას „{o.supplier_name}“ (sandbox იმიტაცია; "
+            f"ნამდვილ სისტემაში: ელფოსტა / მაღაზიის API, პასუხის გარეშე ბანკში). ჩანაწერი ჟურნალშია.")

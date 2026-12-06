@@ -522,11 +522,13 @@ def page_orders() -> None:
                             control_action(f"dlv:{p.id}:{o.id}", who())
                             st.rerun()
                     if o.status in ("AWAITING_DELIVERY", "DELIVERED"):
-                        if c3.button("↩️ თანხის დაბრუნება", key=f"rf-{o.id}", width="stretch"):
+                        if c3.button("↩️ დაბრუნება / თანხის მოთხოვნა", key=f"rf-{o.id}", width="stretch",
+                                     help="ნივთს აბრუნებთ ან არ მოგივიდათ: თამარა გააუქმებს გადახდას და თანხა "
+                                          "კომპანიის ანგარიშზე დაბრუნდება (sandbox)."):
                             control_action(f"refund:{p.id}:{o.id}", who())
                             st.rerun()
                     if o.status not in ("CREATED", "PAYMENT_PENDING"):
-                        with st.popover("⚖️ დავის პაკეტი (ადამიანის განსახილველად)", width="stretch"):
+                        with st.popover("⚖️ პრეტენზია მაღაზიას (დავის პაკეტი)", width="stretch"):
                             st.caption("თამარა შეაგროვებს ყველა მტკიცებულებას: შეკვეთა, ფოტოები, ბმულები, გადახდა, "
                                        "მანდატი, Solana, დასტურები, თამარას ნაბიჯები და ჟურნალი.")
                             reason = st.text_area("რა პრობლემაა?", key=f"dr-{o.id}",
@@ -540,8 +542,16 @@ def page_orders() -> None:
                             d = st.session_state.get(f"dispute-{o.id}")
                             if d:
                                 st.success(f"✅ {d['id']}: {d['events']} ჟურნალის ჩანაწერი, SHA-256 {d['sha256'][:12]}…")
-                                st.download_button("⬇️ ჩამოტვირთვა", Path(d["path"]).read_bytes(),
-                                                   file_name=Path(d["path"]).name, mime="text/html", key=f"dd-{o.id}")
+                                b1, b2 = st.columns(2)
+                                if b1.button("📨 მაღაზიისთვის გაგზავნა", key=f"ds-{o.id}", type="primary",
+                                             width="stretch"):
+                                    from control import dispute
+                                    st.session_state[f"dispute-sent-{o.id}"] = dispute.send(p.id, o.id, d["id"], who())
+                                b2.download_button("⬇️ ასლი ჩემთვის", Path(d["path"]).read_bytes(),
+                                                   file_name=Path(d["path"]).name, mime="text/html", key=f"dd-{o.id}",
+                                                   width="stretch")
+                                if st.session_state.get(f"dispute-sent-{o.id}"):
+                                    st.success(st.session_state[f"dispute-sent-{o.id}"])
 
 
 # ================================================================== 4. history + Excel

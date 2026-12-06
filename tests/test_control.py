@@ -135,6 +135,8 @@ def test_dispute_package_collects_evidence(env):
     doc = Path(d["path"]).read_text(encoding="utf-8")
     assert o.id in doc and "დაზიანებული" in doc and "Cart Mandate" in doc and d["events"] >= 3
     assert audit.events(db)[0]["action"] == "dispute.package_created"
+    msg = dispute.send(p.id, o.id, d["id"], "tester", db_path=db)            # sent to the shop (mock), logged
+    assert d["id"] in msg and audit.events(db)[0]["action"] == "dispute.sent"
 
 
 def test_custom_approval_sequence_and_amount_rule(env, monkeypatch):

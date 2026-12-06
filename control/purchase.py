@@ -465,7 +465,7 @@ def overdue(db_path: Path = DB_PATH) -> list[Reply]:
                 out.append(Reply(f"⏰ {o.supplier_name}-ის შეკვეთა ({o.amount:.2f} ₾) ჯერ არ დადასტურებულა "
                                  f"მიღებულად. დაველოდოთ თუ თანხა დავაბრუნო?", to=p.chat or None, buttons=[[
                                      Button("⏳ დაველოდოთ", f"wait:{p.id}:{o.id}"),
-                                     Button("💸 თანხის დაბრუნება", f"refund:{p.id}:{o.id}")],
+                                     Button("↩️ დაბრუნება / თანხის მოთხოვნა", f"refund:{p.id}:{o.id}")],
                                      [Button("📦 მივიღე", f"dlv:{p.id}:{o.id}")]]))
     return out
 
