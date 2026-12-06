@@ -329,10 +329,17 @@ def alternatives_table(r: Reply, s: Session | None) -> bool:
     sups = {x.id: x for x in catalog.get_suppliers(trusted_only=False)}
     st.markdown(esc(r.parts[0]))
     for b in baskets:
-        st.markdown(f"##### 🛒 ვარიანტი #{b.rank}{' ⭐ რეკომენდაცია' if b.rank == 1 else ''}: "
-                    f"**{b.total_gel:.2f} ₾** მიტანის ჩათვლით · {b.suppliers_count} მაღაზია · "
-                    f"მიტანა {b.delivery_days} დღე · ≈{b.co2_kg:g} კგ CO₂")
-        df = pd.DataFrame(basket_rows(b, by_id, sups))
+        if s.pickup:
+            st.markdown(f"##### 🛒 ვარიანტი #{b.rank}{' ⭐ რეკომენდაცია' if b.rank == 1 else ''}: "
+                        f"**{b.total_gel:.2f} ₾** · 🚶 თავად გატანით · {b.suppliers_count} მაღაზია")
+            from gateway.optimizer import branch_map_url
+            st.caption("📍 უახლოესი ფილიალი: " + " · ".join(
+                f"[{sups[d.supplier_id].name}]({branch_map_url(sups[d.supplier_id])})" for d in b.delivery))
+        else:
+            st.markdown(f"##### 🛒 ვარიანტი #{b.rank}{' ⭐ რეკომენდაცია' if b.rank == 1 else ''}: "
+                        f"**{b.total_gel:.2f} ₾** მიტანის ჩათვლით · {b.suppliers_count} მაღაზია · "
+                        f"მიტანა {b.delivery_days} დღე · ≈{b.co2_kg:g} კგ CO₂")
+        df = pd.DataFrame(basket_rows(b, by_id, sups, pickup=s.pickup))
         df = df.drop(columns=[c for c in ("🌱", "ფასდაკლება", "₾ / ერთეული") if not df[c].astype(bool).any()])
         # link right after the product, so it is visible without scrolling sideways
         df = df[[c for c in df.columns if c != "ბმული"][:2] + ["ბმული"] +

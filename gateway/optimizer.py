@@ -18,7 +18,7 @@ import hashlib
 import itertools
 import json
 import math
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 import re
 from dataclasses import dataclass, field
 from uuid import uuid4
@@ -312,7 +312,8 @@ def _pct(e: _Eval, best: _Eval) -> str:
 
 
 # ------------------------------------------------------------------ analysis text
-def basket_rows(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier]) -> list[dict]:
+def basket_rows(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier],
+                pickup: bool = False) -> list[dict]:
     """One option as table rows (platform): shop, product, qty, prices, discount, delivery, link."""
     fee = {d.supplier_id: d for d in b.delivery}
     rows = []
@@ -324,7 +325,8 @@ def basket_rows(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Suppl
                      "₾ / ერთეული": (unit_price_ka(p) if p else "").replace("≈ ", ""),
                      "ფასდაკლება": (f"🔥 -{p.characteristics.get('discount_pct', '?')}% (იყო {p.characteristics['old_price_gel']} ₾)"
                                     if p and is_discounted(p) else ""),
-                     "მიტანა": ("უფასო" if d and d.fee == 0 else f"{d.fee:.2f} ₾") + f" · {d.days} დღე" if d else "",
+                     "მიტანა": ("🚶 თავად გატანა" if pickup else
+                                ("უფასო" if d and d.fee == 0 else f"{d.fee:.2f} ₾") + f" · {d.days} დღე" if d else ""),
                      "🌱": b.eco.get(l.product_id, ""), "ბმული": unquote(l.url)})
     return rows
 
@@ -368,15 +370,30 @@ def summary_ka(items: list[ItemRequest], coverage: dict[str, dict[str, str]], su
     return "\n".join(out)
 
 
-def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier], full: bool = False) -> str:
+def branch_map_url(sup: Supplier) -> str:
+    """Google Maps search for the shop: on the employee's phone/computer Maps shows the nearest branch."""
+    m = re.search(r"\(([^)]+)\)", sup.name)
+    return "https://www.google.com/maps/search/?api=1&query=" + quote((m.group(1) if m else sup.name) + " Georgia")
+
+
+def basket_ka(b: Basket, by_id: dict[str, Product], suppliers: dict[str, Supplier], full: bool = False,
+              pickup: bool = False) -> str:
     """One alternative, compact: total, then per shop the delivery and each product line with its link.
-    full=True (platform) also shows the comparable unit price."""
-    out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ მიტანის ჩათვლით"
-           f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე, ≈{b.co2_kg:g} კგ CO₂)"
-           + (f" · 🌱 {len(b.eco)} ეკო" if b.eco else "")]
+    full=True (platform) also shows the comparable unit price. pickup=True: the employee collects it himself."""
+    if pickup:
+        out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ (🚶 თავად გატანით, მიტანის გარეშე)"
+               f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია)"]
+    else:
+        out = [f"🛒 ვარიანტი #{b.rank} — სულ {b.total_gel:.2f} ₾ მიტანის ჩათვლით"
+               f"{' ⭐ რეკომენდაცია' if b.rank == 1 else ''} ({b.suppliers_count} მაღაზია, მიტანა {b.delivery_days} დღე, ≈{b.co2_kg:g} კგ CO₂)"
+               + (f" · 🌱 {len(b.eco)} ეკო" if b.eco else "")]
     for d in b.delivery:
-        out.append(f"🏪 {suppliers[d.supplier_id].name} — მიტანა: "
-                   + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾") + f", {d.days} დღე")
+        if pickup:
+            out.append(f"🏪 {suppliers[d.supplier_id].name}: 🚶 თავად გატანა, 0 ₾ · 📍 უახლოესი ფილიალი: "
+                       f"{branch_map_url(suppliers[d.supplier_id])}")
+        else:
+            out.append(f"🏪 {suppliers[d.supplier_id].name} — მიტანა: "
+                       + ("უფასო" if d.fee == 0 else f"{d.fee:.2f} ₾") + f", {d.days} დღე")
         for l in (x for x in b.lines if x.supplier_id == d.supplier_id):
             p = by_id.get(l.product_id)
             up = unit_price_ka(p) if (p and full) else ""

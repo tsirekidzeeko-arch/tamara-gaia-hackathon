@@ -220,6 +220,17 @@ class Tamara:
                                            "წინა ვარიანტები ისევ საუკეთესოა."))
             store.save(s, db_path=self.db_path)
             return [reply] if reply else [Reply("ახალი შეთავაზება ვერ ვიპოვე 🙏")]
+        if kind in ("pickup", "delivery"):                # recompute the same offers with / without delivery
+            if s.state not in ("presented",) or not s.offers:
+                return [Reply("ეს ძებნა უკვე დასრულებულია, ახალი მოთხოვნისთვის მომწერეთ 🙏")]
+            s.pickup = kind == "pickup"
+            s.log("🚶 თავად გატანა: მიტანის საფასური 0 ₾" if s.pickup else "🚚 მიტანით")
+            self._build(s)
+            _, reply = self._present(s, "თავად გატანით მიტანის საფასური არ გადაიხდება. 📍 ბმული Google Maps-ზე "
+                                        "გაჩვენებთ ამ მაღაზიის თქვენთან უახლოეს ფილიალს." if s.pickup else
+                                        "ვარიანტები ისევ მიტანით, მიტანის საფასურის ჩათვლით.")
+            store.save(s, db_path=self.db_path)
+            return [reply] if reply else []
         if kind == "research":
             s.state, s.baskets, s.fresh_search = "searching", [], True
             return self._run(s, "მონაცემები შეიცვალა (ფასი შეიცვალა ან სანდო სიაში მაღაზია დაემატა). გაიმეორე ძებნა "
@@ -429,6 +440,9 @@ class Tamara:
             return {"error": "no offers yet — call search_offers first"}
         company = load_company(s.company_id)
         sups = {sp.id: sp for sp in get_suppliers(self.db_path)}
+        if s.pickup:                                     # "🚶 თავად წავიღებ": no delivery fee, nothing to wait for
+            sups = {k: v.model_copy(update={"delivery_fee_gel": 0.0, "free_delivery_from_gel": None,
+                                            "delivery_days": 0}) for k, v in sups.items()}
         s.baskets, s.missing_items = build_alternatives(self._item_requests(s), sups, company.small_difference_pct,
                                                         prefer_sustainable=company.prefer_sustainable)
         for _ in range(3 if self.page_verifier else 0):  # every recommended product: its own page must prove it
@@ -495,7 +509,7 @@ class Tamara:
             tail.append(f"ℹ️ სანდო მაღაზიებში მხოლოდ {len(s.baskets)} განსხვავებული ვარიანტი მოიძებნა. "
                         "„🔎 განაგრძე ძებნა“ — მოვძებნი უფრო ფართოდ (მეტი გვერდი, მსგავსი მოდელები).")
         tail.append("რომელი ვარიანტი ვიყიდო? #1 ყველაზე იაფია და ჩემი რეკომენდაციაა.")
-        parts = ["\n\n".join(head)] + [basket_ka(b, by_id, sups) for b in s.baskets] + ["\n\n".join(tail)]
+        parts = ["\n\n".join(head)] + [basket_ka(b, by_id, sups, pickup=s.pickup) for b in s.baskets] + ["\n\n".join(tail)]
         photos = []
         for l in s.baskets[0].lines:
             p = next((p for ps in s.offers.values() for p in ps if p.id == l.product_id), None)
@@ -503,7 +517,8 @@ class Tamara:
             if img and not re.search(r"broken|no-?image|placeholder", img, re.I):
                 photos.append((img, f"{l.item} — {sups[l.supplier_id].name}, {l.unit_price:.2f} ₾"))
         buttons = [[Button(f"✅ ვარიანტი #{b.rank} — {b.total_gel:.2f} ₾", f"choose:{b.id}")] for b in s.baskets]
-        buttons.append([Button("🔎 განაგრძე ძებნა", "more")])
+        buttons.append([Button("🔎 განაგრძე ძებნა", "more"),
+                        Button("🚚 მიტანით" if s.pickup else "🚶 თავად წავიღებ", "delivery" if s.pickup else "pickup")])
         if cand_buttons:
             buttons.append(cand_buttons[:3])
         s.state = "presented"
@@ -511,7 +526,7 @@ class Tamara:
         # platform: the full picture (unit prices + a footnote on shops that could not be checked);
         # Telegram: the compact separate messages in `parts`
         note = skipped_note_ka(coverage)
-        full = ([parts[0]] + [basket_ka(b, by_id, sups, full=True) for b in s.baskets] + [parts[-1]]
+        full = ([parts[0]] + [basket_ka(b, by_id, sups, full=True, pickup=s.pickup) for b in s.baskets] + [parts[-1]]
                 + ([note] if note else []))
         return {"shown": len(s.baskets)}, Reply("\n\n".join(full), buttons=buttons, photos=photos,
                                                 kind="alternatives", parts=parts)

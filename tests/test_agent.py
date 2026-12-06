@@ -127,6 +127,13 @@ def test_buttons_collected_then_one_llm_turn_then_search_and_present(db, offline
     more = t.handle_button(s, "more")[-1]                               # wider search: no LLM call needed
     assert more.kind == "alternatives" and "ვარიანტი #2" in more.text and len(s.baskets) == 2
     assert "ახალია" in more.text
+    delivered_total = s.baskets[0].total_gel
+    pick = t.handle_button(s, "pickup")[-1]                             # "🚶 თავად წავიღებ": no delivery fee
+    assert s.pickup and "თავად გატანით" in pick.text and "google.com/maps" in pick.text
+    assert s.baskets[0].total_gel < delivered_total and all(d.fee == 0 for d in s.baskets[0].delivery)
+    assert any(b.data == "delivery" for row in pick.buttons for b in row)
+    more = t.handle_button(s, "delivery")[-1]                           # back to delivery
+    assert not s.pickup and s.baskets[0].total_gel == delivered_total
     alt = more
     chosen = t.handle_button(s, alt.buttons[0][0].data)
     assert s.state == "chosen" and s.purchase_id
